@@ -786,6 +786,7 @@ function MercuryWorkspace({
                   <AnimatePresence>
                     {sidebarExpanded && isExpanded && unlocked && (
                       <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.18 }} className="overflow-hidden w-full">
+                        <div className="pl-9 pr-2 pb-1 pt-0.5 space-y-0.5">
                           {mod.tasks.map((t, idx) => {
                             const tDone = isTaskDone(t.id);
                             const tActive = task === t.id;
