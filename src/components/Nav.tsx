@@ -19,7 +19,7 @@ const NAV_ITEMS = [
 export default function Nav() {
   const [open, setOpen] = useState(false);
   const [userState, setUserState] = useState<UserState | null>(null);
-  const { user, isConfigured, signInGoogle, signOut } = useAuth();
+  const { user, signInGoogle, signOut } = useAuth();
 
   useEffect(() => {
     setUserState(getUserState());

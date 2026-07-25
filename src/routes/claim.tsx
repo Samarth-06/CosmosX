@@ -4,7 +4,7 @@
  * A premium graduation ceremony screen for minting the CosmosX soulbound
  * Achievement NFT on Stellar Mainnet. Reuses existing wallet + mint hooks.
  */
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -20,7 +20,6 @@ import {
   Star,
   Link2,
 } from "lucide-react";
-import { Link } from "@tanstack/react-router";
 
 import { useWallet } from "@/features/achievements/useWallet";
 import { WalletConnectButton } from "@/features/achievements/WalletConnectButton";
