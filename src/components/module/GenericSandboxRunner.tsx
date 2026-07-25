@@ -20,7 +20,7 @@ import {
   Check,
 } from "lucide-react";
 import { TaskDef } from "@/lib/mercury-curriculum";
-import { saveTaskScore } from "@/lib/module1-store";
+import { saveTaskScore, getTaskScores } from "@/lib/module1-store";
 import CosmosTerminal, { TerminalMissionId } from "@/components/module/CosmosTerminal";
 import AppendOnlyLedgerSimulation from "@/components/module/AppendOnlyLedgerSimulation";
 import TransactionLifecycleSimulation from "@/components/module/TransactionLifecycleSimulation";
@@ -432,8 +432,16 @@ export default function GenericSandboxRunner({ taskDef, moduleColor, onComplete 
   ]);
   const [tamperIndex, setTamperIndex] = useState<number | null>(null);
 
-  // Sync state on task change
+  // Sync state on task change — but preserve completed state if task was already passed
   useEffect(() => {
+    const existing = getTaskScores()[taskDef.id];
+    if (existing?.passed) {
+      // Task already completed — show completion screen
+      setStep("complete");
+      setSuccess(true);
+      setSubmitted(true);
+      return;
+    }
     setInputs({});
     setErrorMessage(null);
     setSuccess(false);
@@ -449,10 +457,10 @@ export default function GenericSandboxRunner({ taskDef, moduleColor, onComplete 
     setStep("theory");
     setBlockchainBlocks([
       { id: 1, hash: "0000a12f", prev: "00000000", status: "valid", data: "Genesis block allocation" },
-      { id: 2, hash: "0000e39a", prev: "0000a12f", status: "valid", data: "Tx: Alpha → 300 → Beta" },
-      { id: 3, hash: "0000b21f", prev: "0000e39a", status: "valid", data: "Tx: Beta → 100 → Gamma" },
-      { id: 4, hash: "0000d8c2", prev: "0000b21f", status: "valid", data: "Tx: Gamma → 50 → Alpha" },
-      { id: 5, hash: "0000f91a", prev: "0000d8c2", status: "valid", data: "Tx: Beta → 50 → Alpha" },
+      { id: 2, hash: "0000e39a", prev: "0000a12f", status: "valid", data: "Tx: Alpha \u2192 300 \u2192 Beta" },
+      { id: 3, hash: "0000b21f", prev: "0000e39a", status: "valid", data: "Tx: Beta \u2192 100 \u2192 Gamma" },
+      { id: 4, hash: "0000d8c2", prev: "0000b21f", status: "valid", data: "Tx: Gamma \u2192 50 \u2192 Alpha" },
+      { id: 5, hash: "0000f91a", prev: "0000d8c2", status: "valid", data: "Tx: Beta \u2192 50 \u2192 Alpha" },
     ]);
   }, [taskDef.id]);
 

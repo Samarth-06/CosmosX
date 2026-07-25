@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Menu, LogOut, User, Zap } from "lucide-react";
 import { useState, useEffect } from "react";
-import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { useAuth } from "@/hooks/useAuth";
 import { getUserState, getUserLevel, type UserState } from "@/lib/user-store";
 import { WalletConnectButton } from "@/features/achievements/WalletConnectButton";
 
@@ -16,41 +16,23 @@ const NAV_ITEMS = [
 
 export default function Nav() {
   const [open, setOpen] = useState(false);
-  const [user, setUser] = useState<any>(null);
   const [userState, setUserState] = useState<UserState | null>(null);
+  const { user, isConfigured, signInGoogle, signOut } = useAuth();
 
   useEffect(() => {
     setUserState(getUserState());
-
-    const checkUser = () => {
-      const stored = localStorage.getItem("cosmos_x_user");
-      if (stored) {
-        try {
-          setUser(JSON.parse(stored));
-        } catch {
-          setUser(null);
-        }
-      } else {
-        setUser(null);
-      }
-    };
-    checkUser();
-
-    window.addEventListener("cosmos-x-auth-change", checkUser);
-    return () => {
-      window.removeEventListener("cosmos-x-auth-change", checkUser);
-    };
   }, []);
 
   const level = userState ? getUserLevel(userState.xp) : "Cadet";
 
-  const handleAuthClick = () => {
+  const handleAuthClick = async () => {
     if (user) {
-      localStorage.removeItem("cosmos_x_user");
-      window.dispatchEvent(new CustomEvent("cosmos-x-auth-change"));
+      await signOut();
     } else {
-      localStorage.setItem("cosmos_x_user", JSON.stringify({ email: "agent.cosmosx@galaxy.io" }));
-      window.dispatchEvent(new CustomEvent("cosmos-x-auth-change"));
+      const { error } = await signInGoogle();
+      if (error) {
+        console.error("[CosmosX] Google auth error:", error);
+      }
     }
   };
 
@@ -88,26 +70,22 @@ export default function Nav() {
 
           <div className="flex items-center gap-2">
             {user ? (
-              <div className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-mono text-slate-300 sm:inline-flex">
-                <User className="w-3.5 h-3.5 text-cyan-400" />
-                <span>{user.email}</span>
+              <div className="hidden items-center gap-2 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-3 py-1 text-[11px] font-mono text-cyan-200 sm:inline-flex">
+                {user.user_metadata?.avatar_url ? (
+                  <img src={user.user_metadata.avatar_url} className="w-4 h-4 rounded-full" alt="User Avatar" />
+                ) : (
+                  <User className="w-3.5 h-3.5 text-cyan-400" />
+                )}
+                <span>{user.user_metadata?.display_name || user.user_metadata?.full_name || user.email}</span>
               </div>
-            ) : (
-              <button
-                onClick={handleAuthClick}
-                className="hidden items-center justify-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-[13px] font-medium text-foreground transition hover:bg-white/10 sm:inline-flex cursor-pointer"
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-success shadow-[0_0_8px_currentColor]" />
-                <span>Connect</span>
-              </button>
-            )}
+            ) : null}
 
             <button
               onClick={handleAuthClick}
               className="rounded-full bg-linear-to-r from-primary to-primary-glow px-4 py-1.5 text-[13px] font-semibold text-primary-foreground shadow-[0_0_20px_-4px_var(--color-primary)] transition hover:shadow-[0_0_28px_-2px_var(--color-primary)] cursor-pointer flex items-center justify-center gap-1.5"
             >
               {user && <LogOut className="w-3.5 h-3.5" />}
-              <span>{user ? "Sign out" : "Sign in"}</span>
+              <span>{user ? "Sign out" : "Sign in with Google"}</span>
             </button>
 
             {userState && (

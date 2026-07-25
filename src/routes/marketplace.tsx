@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import AuthGate from "@/components/AuthGate";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -84,8 +85,16 @@ import {
 import { toast, Toaster } from "sonner";
 
 export const Route = createFileRoute("/marketplace")({
-  component: MarketplacePage,
+  component: MarketplacePageProtected,
 });
+
+function MarketplacePageProtected() {
+  return (
+    <AuthGate>
+      <MarketplacePage />
+    </AuthGate>
+  );
+}
 
 // Mock Price History generator
 function generateMockPriceHistory(initialPrice: number) {
@@ -686,12 +695,12 @@ function MarketplacePage() {
       <header className="sticky top-0 z-40 border-b border-white/8 bg-background/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3">
-            <span
-              onClick={() => navigateToView("home")}
+            <Link
+              to="/"
               className="cursor-pointer font-display text-base font-extrabold tracking-tight text-white hover:opacity-80 transition"
             >
               Cosmos<span className="text-secondary">X</span>
-            </span>
+            </Link>
             <span className="text-white/20">/</span>
             <span
               onClick={() => navigateToView("home")}

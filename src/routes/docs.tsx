@@ -2,7 +2,6 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { FileText, Search, BookOpen, ChevronRight, Play, ArrowLeft, Cpu, Terminal } from "lucide-react";
-import { seedDemoState } from "@/lib/user-store";
 
 export const Route = createFileRoute("/docs")({
   component: DocsPage,
@@ -56,7 +55,7 @@ function DocsPage() {
   const [glossaryQuery, setGlossaryQuery] = useState("");
 
   useEffect(() => {
-    seedDemoState();
+    // Docs initialized
   }, []);
 
   const activePageObj = DOC_SECTIONS.flatMap((s) => s.pages).find((p) => p.id === selectedPage);

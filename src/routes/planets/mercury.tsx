@@ -18,6 +18,7 @@ import {
   ArrowRight,
   Trophy,
   Zap,
+  ShieldCheck,
 } from "lucide-react";
 import { Canvas, useLoader, useFrame } from "@react-three/fiber";
 import { TextureLoader } from "three";
@@ -34,6 +35,9 @@ import Task1_5_CardSorter from "@/components/module/Task1_5_CardSorter";
 import GenericSandboxRunner from "@/components/module/GenericSandboxRunner";
 import FinalEscapeRoom from "@/components/module/FinalEscapeRoom";
 import { WalletConnectButton } from "@/features/achievements/WalletConnectButton";
+import AuthGate from "@/components/AuthGate";
+import { supabase } from "@/lib/supabase";
+import { getUserProgress, getTaskScoresForPlanet, getUserAchievements } from "@/lib/supabase-queries";
 import { MintButton } from "@/features/achievements/MintButton";
 import { MERCURY_CURRICULUM } from "@/lib/mercury-curriculum";
 import {
@@ -53,8 +57,16 @@ import ModuleIntroCard from "@/components/module/ModuleIntroCard";
 import PlanetTransition from "@/components/module/PlanetTransition";
 
 export const Route = createFileRoute("/planets/mercury")({
-  component: MercuryModule,
+  component: MercuryModuleProtected,
 });
+
+function MercuryModuleProtected() {
+  return (
+    <AuthGate>
+      <MercuryModule />
+    </AuthGate>
+  );
+}
 
 interface ModuleDetail {
   id: number;
@@ -388,6 +400,7 @@ function MercuryWorkspace({
   introModuleId,
   currentModuleDef,
   setAcknowledgedIntros,
+  scoresVersion,
 }: {
   task: Module1Task;
   onTaskChange: (t: Module1Task) => void;
@@ -400,6 +413,7 @@ function MercuryWorkspace({
   introModuleId: number | null;
   currentModuleDef: any;
   setAcknowledgedIntros: React.Dispatch<React.SetStateAction<Record<number, boolean>>>;
+  scoresVersion: number;
 }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarHovered, setSidebarHovered] = useState(false);
@@ -452,15 +466,16 @@ function MercuryWorkspace({
     return () => clearTimeout(t);
   }, [task]);
 
+  // scoresVersion dependency ensures this re-evaluates after each task transition
+  const cachedScores = (() => { void scoresVersion; return getTaskScores(); })();
   const isTaskDone = (taskId: Module1Task) => {
     if (taskId === "story") {
       return MODULE1_TASKS.indexOf(task) > MODULE1_TASKS.indexOf("story");
     }
-    const scores = getTaskScores();
-    return scores[taskId]?.passed === true;
+    return cachedScores[taskId]?.passed === true;
   };
   const isModuleDone = (id: number) => completedModuleIds.includes(id);
-  const isModuleUnlocked = (id: number) => true;
+  const isModuleUnlocked = (id: number) => id === 1 || completedModuleIds.includes(id - 1);
 
   const activeModDef = MODULES.find((m) => {
     const match = task.match(/^task(\d+)_/);
@@ -738,26 +753,72 @@ function MercuryWorkspace({
                     {sidebarExpanded && isExpanded && unlocked && (
                       <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.18 }} className="overflow-hidden w-full">
                         <div className="pl-9 pr-2 pb-1 pt-0.5 space-y-0.5">
-                          {mod.tasks.map((t) => {
+                          {mod.tasks.map((t, idx) => {
                             const tDone = isTaskDone(t.id);
                             const tActive = task === t.id;
+                            const tUnlocked = idx === 0 || isTaskDone(mod.tasks[idx - 1].id);
                             return (
-                              <button key={t.id} onClick={() => { onTaskChange(t.id); setSidebarCollapsed(false); }}
-                                className="w-full text-left px-2.5 py-1.5 rounded-lg flex items-center gap-2 transition-all hover:bg-white/5"
+                              <button
+                                key={t.id}
+                                onClick={() => {
+                                  if (!tUnlocked) return;
+                                  onTaskChange(t.id);
+                                  setSidebarCollapsed(false);
+                                }}
+                                disabled={!tUnlocked}
+                                className={`w-full text-left px-2.5 py-1.5 rounded-lg flex items-center gap-2 transition-all ${
+                                  tUnlocked ? "hover:bg-white/5 cursor-pointer" : "opacity-40 cursor-not-allowed"
+                                }`}
                               >
                                 {tDone ? (
                                   <span className="text-emerald-400 font-bold text-[10px] shrink-0 w-3 h-3 flex items-center justify-center">✓</span>
+                                ) : !tUnlocked ? (
+                                  <Lock className="w-2.5 h-2.5 text-slate-600 shrink-0" />
                                 ) : (
                                   <span className="w-1.5 h-1.5 rounded-full shrink-0"
                                     style={{ backgroundColor: tActive ? mod.color : "rgba(255,255,255,0.15)" }} />
                                 )}
                                 <span className="font-mono text-[10px] truncate"
-                                  style={{ color: tActive ? mod.color : tDone ? "#34d399" : "#64748b", fontWeight: tActive ? "700" : "400" }}>
+                                  style={{ color: tActive ? mod.color : tDone ? "#34d399" : tUnlocked ? "#94a3b8" : "#475569", fontWeight: tActive ? "700" : "400" }}>
                                   {t.label}
                                 </span>
                               </button>
                             );
                           })}
+
+                          {/* Module Verification Gate item */}
+                          {(() => {
+                            const allTasksDone = mod.tasks.every((t) => isTaskDone(t.id));
+                            const isVerifyActive = task === mod.verifyId;
+                            const isVerifyDone = done;
+                            return (
+                              <button
+                                key={mod.verifyId}
+                                onClick={() => {
+                                  if (!allTasksDone && !isVerifyDone) return;
+                                  onTaskChange(mod.verifyId);
+                                  setSidebarCollapsed(false);
+                                }}
+                                disabled={!allTasksDone && !isVerifyDone}
+                                className={`w-full text-left px-2.5 py-1.5 rounded-lg flex items-center gap-2 transition-all mt-1 ${
+                                  isVerifyActive ? "bg-cyan-500/15 border border-cyan-500/30" :
+                                  allTasksDone || isVerifyDone ? "hover:bg-white/5 cursor-pointer opacity-100" : "opacity-30 cursor-not-allowed"
+                                }`}
+                              >
+                                {isVerifyDone ? (
+                                  <span className="text-emerald-400 font-bold text-[10px] shrink-0 w-3 h-3 flex items-center justify-center">✓</span>
+                                ) : (
+                                  <ShieldCheck className={`w-3 h-3 shrink-0 ${allTasksDone ? "text-cyan-400" : "text-slate-600"}`} />
+                                )}
+                                <span
+                                  className="font-mono text-[10px] truncate"
+                                  style={{ color: isVerifyActive ? "#22d3ee" : isVerifyDone ? "#34d399" : allTasksDone ? "#e2e8f0" : "#475569", fontWeight: isVerifyActive ? "700" : "400" }}
+                                >
+                                  Verification Gate
+                                </span>
+                              </button>
+                            );
+                          })()}
                         </div>
                       </motion.div>
                     )}
@@ -1005,6 +1066,9 @@ export default function MercuryModule() {
   const [selectedModuleId, setSelectedModuleId] = useState<number | null>(null);
   const hoverTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const [acknowledgedIntros, setAcknowledgedIntros] = useState<Record<number, boolean>>({});
+  // Reactive counter — bumped on every task transition so the sidebar re-reads
+  // task scores from localStorage and updates checkmarks.
+  const [scoresVersion, setScoresVersion] = useState(0);
 
   const match = task.match(/^task(\d)_1$/);
   const introModuleId = match ? parseInt(match[1]) : null;
@@ -1037,35 +1101,66 @@ export default function MercuryModule() {
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  // Sync state on mount
+  // Sync state on mount from Supabase for logged-in user
   useEffect(() => {
-    try {
-      if (import.meta.env.DEV) {
-        // Auto-unlock/complete all modules in development mode
-        const current = localStorage.getItem("cosmos-x-mercury-step");
-        if (current !== "final_challenge") {
-          localStorage.setItem("cosmos-x-mercury-step", "final_challenge");
-          localStorage.setItem("cosmos-x-verified-modules", JSON.stringify([1,2,3,4,5,6,7,8]));
-          const scores: Record<string, { score: number; maxScore: number; passed: boolean }> = {
-            "task1_1": { score: 15, maxScore: 15, passed: true },
-            "task1_2": { score: 10, maxScore: 10, passed: true },
-            "task1_3": { score: 10, maxScore: 10, passed: true }
-          };
-          for (let m = 2; m <= 8; m++) {
-            for (let t = 1; t <= 5; t++) {
-              scores[`task${m}_${t}`] = { score: 10, maxScore: 10, passed: true };
-            }
+    async function syncCloudProgress() {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          const [cloudProgress, cloudScores, cloudAchievements] = await Promise.all([
+            getUserProgress(user.id),
+            getTaskScoresForPlanet(user.id, "mercury"),
+            getUserAchievements(user.id),
+          ]);
+
+          if (cloudProgress?.mercury_modules_verified) {
+            localStorage.setItem(
+              "cosmos-x-verified-modules",
+              JSON.stringify(cloudProgress.mercury_modules_verified)
+            );
+          } else {
+            // New user with no verified modules in database
+            localStorage.removeItem("cosmos-x-verified-modules");
           }
-          localStorage.setItem("cosmos-x-task-scores", JSON.stringify(scores));
+
+          if (cloudScores && cloudScores.length > 0) {
+            const scoreMap: Record<string, { score: number; maxScore: number; passed: boolean }> = {};
+            cloudScores.forEach((s) => {
+              scoreMap[s.task_id] = {
+                score: s.score,
+                maxScore: s.max_score,
+                passed: s.passed,
+              };
+            });
+            localStorage.setItem("cosmos-x-task-scores", JSON.stringify(scoreMap));
+          } else if (cloudProgress && (!cloudProgress.mercury_modules_verified || cloudProgress.mercury_modules_verified.length === 0)) {
+            localStorage.removeItem("cosmos-x-task-scores");
+          }
+
+          if (cloudAchievements && cloudAchievements.length > 0) {
+            const badgeIds = cloudAchievements.map((a) => a.achievement_key);
+            localStorage.setItem("cosmos-x-earned-badges", JSON.stringify(badgeIds));
+          } else if (cloudProgress && (!cloudProgress.mercury_modules_verified || cloudProgress.mercury_modules_verified.length === 0)) {
+            localStorage.removeItem("cosmos-x-earned-badges");
+          }
+
+          if (cloudProgress?.current_task_id && MODULE1_TASKS.includes(cloudProgress.current_task_id as Module1Task)) {
+            setTask(cloudProgress.current_task_id as Module1Task);
+            localStorage.setItem("cosmos-x-mercury-step", cloudProgress.current_task_id);
+          } else {
+            setTask(getMercuryCurrentTask());
+          }
+        } else {
+          setTask(getMercuryCurrentTask());
         }
+      } catch (err) {
+        console.error("[CosmosX] Cloud progress sync error:", err);
+        setTask(getMercuryCurrentTask());
       }
-      const currentTask = getMercuryCurrentTask();
-      setTask(currentTask);
-      // Keep all module task satellites collapsed initially so user sees the planet and modules clean
       setSelectedModuleId(null);
-    } catch (err) {
-      console.error("Failed to load local storage progress", err);
     }
+
+    syncCloudProgress();
   }, []);
 
   // Periodic Circular Magnetic Energy-Wave timeline sequence loop (repeats every 6.5s)
@@ -1112,6 +1207,8 @@ export default function MercuryModule() {
     try {
       setTask(next);
       setMercuryCurrentTask(next);
+      // Bump the version counter so the sidebar re-reads scores and shows ✓
+      setScoresVersion((v) => v + 1);
       if (next === "completed") {
         setActiveModule(null);
         setSelectedModuleId(null);
@@ -1128,16 +1225,24 @@ export default function MercuryModule() {
     try {
       setActiveModule(modId);
       
-      // If we are launching the currently active module, keep their current task progress.
-      // Otherwise (if they are replaying a completed module), start them at task 1 of that module.
-      if (modId === currentActiveModuleId) {
-        const currentTask = getMercuryCurrentTask();
-        setTask(currentTask);
+      // Always try to resume from the persisted task position.
+      // If the saved task belongs to THIS module, resume there.
+      // Otherwise start at task 1 of this module.
+      const savedTask = getMercuryCurrentTask();
+      const savedModMatch = savedTask.match(/^task(\d+)_/);
+      const savedModId = savedModMatch ? parseInt(savedModMatch[1], 10) : null;
+
+      if (savedModId === modId) {
+        // Resume exactly where the user left off
+        setTask(savedTask);
       } else {
+        // Different module — start from its first task
         const taskKey = `task${modId}_1` as Module1Task;
         setTask(taskKey);
         setMercuryCurrentTask(taskKey);
       }
+      // Refresh scores version so sidebar shows correct checkmarks
+      setScoresVersion((v) => v + 1);
     } catch (err) {
       console.error("Failed to launch module", err);
     }
@@ -1417,7 +1522,7 @@ export default function MercuryModule() {
                   {MODULES.map((mod) => {
                     const isCompleted = completedModuleIds.includes(mod.id);
                     const isActive = mod.id === currentActiveModuleId;
-                    const isUnlocked = true;
+                    const isUnlocked = mod.id === 1 || completedModuleIds.includes(mod.id - 1);
                     const isSelected = selectedModuleId === mod.id;
 
                     // Trig: module position on orbit ring
@@ -1602,6 +1707,7 @@ export default function MercuryModule() {
                 introModuleId={introModuleId}
                 currentModuleDef={currentModuleDef}
                 setAcknowledgedIntros={setAcknowledgedIntros}
+                scoresVersion={scoresVersion}
               />
             </motion.div>
           )}

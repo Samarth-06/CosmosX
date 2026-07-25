@@ -3,11 +3,19 @@ import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { MessageSquare, Users, Globe, ArrowLeft, Send, Sparkles, Trophy, Share2, Shield, Calendar } from "lucide-react";
 import LiveActivityFeed from "@/components/LiveActivityFeed";
-import { seedDemoState } from "@/lib/user-store";
+import AuthGate from "@/components/AuthGate";
 
 export const Route = createFileRoute("/community")({
-  component: CommunityPage,
+  component: CommunityPageProtected,
 });
+
+function CommunityPageProtected() {
+  return (
+    <AuthGate>
+      <CommunityPage />
+    </AuthGate>
+  );
+}
 
 const GUILDS = [
   { id: "g1", name: "Stellar Cartographers", motto: "Mapping the outer ledger grids.", members: 1420, rank: "#1", level: 24, logo: "🧭" },
@@ -38,7 +46,7 @@ function CommunityPage() {
   ]);
 
   useEffect(() => {
-    seedDemoState();
+    // Community initialized
   }, []);
 
   const handleSendMessage = (e: React.FormEvent) => {

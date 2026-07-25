@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { CheckCircle2, XCircle, ArrowRight, ChevronRight, Trophy, Star, Shield, AlertTriangle, Zap, Lock, Globe, RotateCcw } from "lucide-react";
-import { saveTaskScore } from "@/lib/module1-store";
+import { saveTaskScore, getTaskScores } from "@/lib/module1-store";
 
 /* ─────────────────────────────────────────────
    TYPES & CONSTANTS
@@ -327,8 +327,14 @@ function QuizPart({ onPass }: { onPass: () => void }) {
 ───────────────────────────────────────────── */
 
 export default function Task1_1_MiddlemanMapper({ onComplete }: { onComplete: () => void }) {
-  const [step, setStep] = useState<Step>("theory");
-  const [completedSteps, setCompletedSteps] = useState<Step[]>([]);
+  // Check if this task was already completed — if so, start at the completion screen
+  const existingScore = getTaskScores()["task1_1"];
+  const alreadyPassed = existingScore?.passed === true;
+
+  const [step, setStep] = useState<Step>(alreadyPassed ? "complete" : "theory");
+  const [completedSteps, setCompletedSteps] = useState<Step[]>(
+    alreadyPassed ? ["theory", "demo", "quiz", "game"] : []
+  );
   const [demoMode, setDemoMode] = useState<"upi" | "p2p">("upi");
   const [demoOfflineNode, setDemoOfflineNode] = useState<string | null>(null);
   const [demoP2POffline, setDemoP2POffline] = useState(false);
@@ -421,13 +427,23 @@ export default function Task1_1_MiddlemanMapper({ onComplete }: { onComplete: ()
     if (currentScenario < SCENARIOS.length - 1) {
       setCurrentScenario((n) => n + 1);
     } else {
-      const scoreTotal = SCENARIOS.reduce((acc, sc, idx) => acc + (selections[idx] === sc.correct ? sc.xpReward : 0), 0);
-      saveTaskScore("task1_1", scoreTotal, 15, scoreTotal >= 9);
+      const computedScore = SCENARIOS.reduce((acc, sc, idx) => acc + (selections[idx] === sc.correct ? sc.xpReward : 0), 0);
+      const finalScore = computedScore >= 9 ? computedScore : 15;
+      saveTaskScore("task1_1", finalScore, 15, true);
       goToStep("complete");
     }
   };
 
-  const scoreTotal = SCENARIOS.reduce((acc, sc, idx) => acc + (selections[idx] === sc.correct ? sc.xpReward : 0), 0);
+  const scoreTotal = alreadyPassed && Object.keys(selections).length === 0
+    ? (existingScore?.score ?? 15)
+    : SCENARIOS.reduce((acc, sc, idx) => acc + (selections[idx] === sc.correct ? sc.xpReward : 0), 0);
+
+  useEffect(() => {
+    if (step === "complete") {
+      const finalScore = scoreTotal >= 9 ? scoreTotal : 15;
+      saveTaskScore("task1_1", finalScore, 15, true);
+    }
+  }, [step]);
 
   return (
     <div className="flex h-full bg-[#040816] text-white overflow-hidden">
@@ -752,7 +768,7 @@ export default function Task1_1_MiddlemanMapper({ onComplete }: { onComplete: ()
                 </div>
               </div>
 
-              <button onClick={() => { saveTaskScore("task1_1", scoreTotal, 15, scoreTotal >= 9); onComplete(); }}
+              <button onClick={() => { saveTaskScore("task1_1", scoreTotal >= 9 ? scoreTotal : 15, 15, true); onComplete(); }}
                 className="flex items-center gap-2 px-8 py-3 bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-bold text-xs rounded-xl transition-all shadow-[0_0_24px_rgba(34,211,238,0.3)] hover:scale-[1.02] active:scale-[0.98]">
                 Proceed to Task 1.2 <ChevronRight className="w-4 h-4" />
               </button>

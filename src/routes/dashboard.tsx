@@ -11,16 +11,31 @@ import {
   ALL_BADGES,
   LEVELS,
   LEVEL_THRESHOLDS,
-  seedDemoState,
   type UserState,
 } from "@/lib/user-store";
 import SkillTree from "@/components/SkillTree";
 import LiveActivityFeed from "@/components/LiveActivityFeed";
 import { ProofScreen } from "@/features/achievements/ProofScreen";
 
+import { useAuth } from "@/hooks/useAuth";
+import { useUserProgress } from "@/hooks/useUserProgress";
+
+import { getEarnedBadges as getModuleEarnedBadges } from "@/lib/module1-store";
+import { getUserAchievements } from "@/lib/supabase-queries";
+
+import AuthGate from "@/components/AuthGate";
+
 export const Route = createFileRoute("/dashboard")({
-  component: Dashboard,
+  component: DashboardProtected,
 });
+
+function DashboardProtected() {
+  return (
+    <AuthGate>
+      <Dashboard />
+    </AuthGate>
+  );
+}
 
 const PLANET_META: Record<string, { color: string; route: string; name: string; topic: string; emoji: string }> = {
   mercury: { color: "#00E5FF", route: "/planets/mercury", name: "Mercury", topic: "Genesis of Blockchain", emoji: "☿" },
@@ -37,18 +52,43 @@ const PLANETS_ORDER = ["mercury", "venus", "earth", "mars", "jupiter", "saturn",
 
 function Dashboard() {
   const [user, setUser] = useState<UserState | null>(null);
+  const { user: authUser } = useAuth();
+  const { progress } = useUserProgress(authUser?.id ?? null);
+  const [cloudAchievements, setCloudAchievements] = useState<string[]>([]);
 
   useEffect(() => {
-    seedDemoState();
     setUser(getUserState());
-  }, []);
+    if (authUser?.id) {
+      getUserAchievements(authUser.id).then((list) => {
+        if (list && list.length > 0) {
+          setCloudAchievements(list.map((a) => a.achievement_key));
+        }
+      }).catch(() => {});
+    }
+  }, [authUser?.id]);
 
   if (!user) return null;
 
-  const level = getUserLevel(user.xp);
-  const nextInfo = getNextLevelInfo(user.xp);
-  const earnedBadges = getEarnedBadges();
-  const lockedBadges = getLockedBadges();
+  // Use Supabase data if logged in, otherwise local state fallback
+  const totalXP = progress ? progress.total_xp : user.xp;
+  const level = getUserLevel(totalXP);
+  const nextInfo = getNextLevelInfo(totalXP);
+  const streakDays = progress ? progress.current_streak_days : user.streak;
+
+  const moduleStoreBadges = getModuleEarnedBadges();
+  const allEarnedIds = Array.from(new Set([
+    ...(user.earnedBadgeIds || []),
+    ...moduleStoreBadges,
+    ...cloudAchievements,
+  ]));
+
+  const earnedBadges = ALL_BADGES.filter((b) =>
+    allEarnedIds.includes(b.id) ||
+    (b.id === "first_block" && allEarnedIds.includes("ledger_sentinel")) ||
+    (b.id === "ledger_sentinel" && allEarnedIds.includes("first_block"))
+  );
+
+  const lockedBadges = ALL_BADGES.filter((b) => !earnedBadges.some((eb) => eb.id === b.id));
 
   // 30-day streak calendar
   const today = new Date();

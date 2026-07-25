@@ -1,3 +1,13 @@
+import { supabase } from "./supabase";
+import { awardBadge as awardUserBadge } from "./user-store";
+import {
+  setCurrentTask,
+  saveTaskScoreToSupabase,
+  saveModuleCompletion,
+  markMercuryModuleVerified,
+  unlockAchievement,
+} from "./supabase-queries";
+
 export type Module1Task =
   | "story"
   // Module 1
@@ -80,6 +90,15 @@ export function setMercuryCurrentTask(task: Module1Task) {
   const index = MODULE1_TASKS.indexOf(task);
   const percentage = Math.round((index / (MODULE1_TASKS.length - 1)) * 100);
   localStorage.setItem(STORAGE_KEY_COMPLETED, String(percentage));
+
+  // Sync to Supabase in background
+  supabase.auth.getUser().then(({ data }) => {
+    if (data.user) {
+      const match = task.match(/^task(\d+)_/);
+      const moduleId = match ? parseInt(match[1], 10) : 1;
+      setCurrentTask(data.user.id, "mercury", moduleId, task, percentage).catch(() => {});
+    }
+  }).catch(() => {});
 }
 
 export function getMercuryCompletion(): number {
@@ -91,8 +110,32 @@ export function getMercuryCompletion(): number {
 export function saveTaskScore(taskId: string, score: number, maxScore: number, passed: boolean) {
   if (typeof window === "undefined") return;
   const scores = getTaskScores();
+
+  // Guard: If task was already passed, don't overwrite with a lower/failed score
+  if (scores[taskId]?.passed && (!passed || score < scores[taskId].score)) {
+    return;
+  }
   scores[taskId] = { score, maxScore, passed };
   localStorage.setItem(STORAGE_KEY_SCORES, JSON.stringify(scores));
+
+  // Sync to Supabase in background
+  supabase.auth.getUser().then(({ data }) => {
+    if (data.user) {
+      const match = taskId.match(/^task(\d+)_/);
+      const moduleId = match ? parseInt(match[1], 10) : 1;
+      saveTaskScoreToSupabase({
+        user_id: data.user.id,
+        planet: "mercury",
+        module_id: moduleId,
+        task_id: taskId,
+        task_type: "inspector",
+        score,
+        max_score: maxScore,
+        passed,
+        xp_awarded: passed ? 50 : 0,
+      }).catch(() => {});
+    }
+  }).catch(() => {});
 }
 
 export function getTaskScores(): Record<string, TaskScore> {
@@ -134,7 +177,36 @@ export function awardBadge(badgeId: string) {
   const list = getEarnedBadges();
   if (!list.includes(badgeId)) {
     list.push(badgeId);
+    if (badgeId === "ledger_sentinel" && !list.includes("first_block")) {
+      list.push("first_block");
+    }
     localStorage.setItem(STORAGE_KEY_EARNED_BADGES, JSON.stringify(list));
+
+    // Also sync to user-store for dashboard reactivity
+    awardUserBadge(badgeId);
+    if (badgeId === "ledger_sentinel") {
+      awardUserBadge("first_block");
+    }
+
+    // Sync achievement to Supabase
+    supabase.auth.getUser().then(({ data }) => {
+      if (data.user) {
+        unlockAchievement(data.user.id, badgeId, badgeId, {
+          icon: "🏅",
+          rarity: "rare",
+          xpAwarded: 100,
+          description: `Mercury Badge: ${badgeId}`,
+        }).catch(() => {});
+        if (badgeId === "ledger_sentinel") {
+          unlockAchievement(data.user.id, "first_block", "First Block", {
+            icon: "🏅",
+            rarity: "common",
+            xpAwarded: 100,
+            description: "Completed Module 01 on Mercury",
+          }).catch(() => {});
+        }
+      }
+    }).catch(() => {});
   }
 }
 
@@ -150,6 +222,21 @@ export function saveVerifiedModule(moduleId: number) {
     if (badge) {
       awardBadge(badge.id);
     }
+
+    // Sync to Supabase in background
+    supabase.auth.getUser().then(({ data }) => {
+      if (data.user) {
+        markMercuryModuleVerified(data.user.id, moduleId).catch(() => {});
+        saveModuleCompletion({
+          user_id: data.user.id,
+          planet: "mercury",
+          module_id: moduleId,
+          verified: true,
+          verification_score: 100,
+          verification_max: 100,
+        }).catch(() => {});
+      }
+    }).catch(() => {});
   }
 }
 

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { CheckCircle2, XCircle, ChevronRight, ArrowRight, Trophy, Star, Shield, AlertTriangle, Zap, Lock, Orbit, RotateCcw } from "lucide-react";
-import { saveTaskScore } from "@/lib/module1-store";
+import { saveTaskScore, getTaskScores } from "@/lib/module1-store";
 
 /* ─────────────────────────────────────────────
    TYPES & CONSTANTS
@@ -273,8 +273,14 @@ function QuizPart({ onPass }: { onPass: () => void }) {
 ───────────────────────────────────────────── */
 
 export default function Task1_3_TradeDilemma({ onComplete }: { onComplete: () => void }) {
-  const [step, setStep] = useState<Step>("theory");
-  const [completedSteps, setCompletedSteps] = useState<Step[]>([]);
+  // Check if this task was already completed — if so, start at the completion screen
+  const existingScore = getTaskScores()["task1_3"];
+  const alreadyPassed = existingScore?.passed === true;
+
+  const [step, setStep] = useState<Step>(alreadyPassed ? "complete" : "theory");
+  const [completedSteps, setCompletedSteps] = useState<Step[]>(
+    alreadyPassed ? ["theory", "demo", "quiz", "game"] : []
+  );
   const [demoMode, setDemoMode] = useState<"direct" | "escrow">("direct");
   const [demoShippingStep, setDemoShippingStep] = useState(0); // 0=idle, 1=shipped, 2=vega_default, 3=success
   const [demoEscrowDone, setDemoEscrowDone] = useState(false);

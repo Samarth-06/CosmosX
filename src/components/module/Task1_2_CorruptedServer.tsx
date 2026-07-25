@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { CheckCircle2, XCircle, ChevronRight, ArrowRight, Shield, ShieldOff, AlertTriangle, Trophy, Star, Lock, RotateCcw } from "lucide-react";
-import { saveTaskScore } from "@/lib/module1-store";
+import { saveTaskScore, getTaskScores } from "@/lib/module1-store";
 
 /* ─────────────────────────────────────────────
    TYPES & CONSTANTS
@@ -284,8 +284,14 @@ function QuizPart({ onPass }: { onPass: () => void }) {
 ───────────────────────────────────────────── */
 
 export default function Task1_2_CorruptedServer({ onComplete }: { onComplete: () => void }) {
-  const [step, setStep] = useState<Step>("theory");
-  const [completedSteps, setCompletedSteps] = useState<Step[]>([]);
+  // Check if this task was already completed — if so, start at the completion screen
+  const existingScore = getTaskScores()["task1_2"];
+  const alreadyPassed = existingScore?.passed === true;
+
+  const [step, setStep] = useState<Step>(alreadyPassed ? "complete" : "theory");
+  const [completedSteps, setCompletedSteps] = useState<Step[]>(
+    alreadyPassed ? ["theory", "demo", "quiz", "game"] : []
+  );
   const [demoMode, setDemoMode] = useState<"central" | "consensus">("central");
   const [demoCentralCorrupted, setDemoCentralCorrupted] = useState(false);
   const [demoConsensusCompromised, setDemoConsensusCompromised] = useState<number | null>(null);
@@ -294,7 +300,7 @@ export default function Task1_2_CorruptedServer({ onComplete }: { onComplete: ()
   const [selectedTampered, setSelectedTampered] = useState<string[]>([]);
   const [selectedDeleted, setSelectedDeleted] = useState<string[]>([]);
   const [showGameFeedback, setShowGameFeedback] = useState(false);
-  const [gamePassed, setGamePassed] = useState(false);
+  const [gamePassed, setGamePassed] = useState(alreadyPassed);
 
   const markComplete = (s: Step) => {
     setCompletedSteps((prev) => (prev.includes(s) ? prev : [...prev, s]));

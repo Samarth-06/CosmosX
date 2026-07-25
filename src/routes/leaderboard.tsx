@@ -2,12 +2,25 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Trophy, TrendingUp, TrendingDown, Minus, Globe, Flame, ArrowLeft, Star } from "lucide-react";
-import { LEADERBOARD_USERS, getUserState, getUserLevel, seedDemoState, type UserLevel } from "@/lib/user-store";
+import { getUserState, getUserLevel, type UserLevel } from "@/lib/user-store";
 import LiveActivityFeed from "@/components/LiveActivityFeed";
 
+import { useAuth } from "@/hooks/useAuth";
+import { useLeaderboard } from "@/hooks/useLeaderboard";
+
+import AuthGate from "@/components/AuthGate";
+
 export const Route = createFileRoute("/leaderboard")({
-  component: LeaderboardPage,
+  component: LeaderboardPageProtected,
 });
+
+function LeaderboardPageProtected() {
+  return (
+    <AuthGate>
+      <LeaderboardPage />
+    </AuthGate>
+  );
+}
 
 const PLANET_TABS = [
   { id: "global", label: "Global", emoji: "🌌" },
@@ -43,22 +56,29 @@ function getMedalColor(rank: number) {
 function LeaderboardPage() {
   const [planetTab, setPlanetTab] = useState("global");
   const [periodTab, setPeriodTab] = useState("alltime");
+  const { user } = useAuth();
+  const { rows: dbRows, userRank: dbUserRank, loading } = useLeaderboard(user?.id ?? null);
 
-  seedDemoState();
   const userState = getUserState();
   const userXP = userState.xp;
   const userLevel = getUserLevel(userXP);
 
-  // Shuffle XP slightly for different periods to simulate real data
+  // Only use real Supabase data — no fake fallback
   const multiplier = periodTab === "weekly" ? 0.08 : periodTab === "monthly" ? 0.35 : 1;
-  const displayUsers = LEADERBOARD_USERS.map((u) => ({
-    ...u,
-    xp: Math.round(u.xp * multiplier),
-    change: Math.floor(Math.random() * 5) - 2,
-  })).sort((a, b) => b.xp - a.xp).map((u, i) => ({ ...u, rank: i + 1 }));
+  const displayUsers = dbRows.map((r, i) => ({
+    rank: i + 1,
+    name: r.display_name || r.username || "Explorer",
+    xp: Math.round((r.total_xp || 0) * multiplier),
+    level: getUserLevel(r.total_xp || 0),
+    avatar: r.display_name ? r.display_name[0].toUpperCase() : (r.username ? r.username[0].toUpperCase() : "E"),
+    avatarUrl: r.avatar_url,
+    color: "#00E5FF",
+    streak: r.current_streak_days || 0,
+    planets: r.modules_verified_count || 0,
+    change: 0,
+  }));
 
-  // Where does the user rank?
-  const userRank = displayUsers.length + 1;
+  const userRank = dbUserRank ?? (displayUsers.length + 1);
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -122,113 +142,114 @@ function LeaderboardPage() {
               </div>
 
               {/* Top 3 podium */}
-              <div className="mb-6 grid grid-cols-3 gap-3">
-                {[displayUsers[1], displayUsers[0], displayUsers[2]].map((u, i) => {
-                  const podiumRank = [2, 1, 3][i];
-                  const medal = getMedalColor(podiumRank);
-                  const height = podiumRank === 1 ? "h-28" : podiumRank === 2 ? "h-20" : "h-16";
-                  return (
-                    <div key={u.rank} className={`flex flex-col items-center gap-2 rounded-2xl border ${medal.border} ${medal.bg} ${medal.shadow} p-3 transition`}>
-                      {/* Avatar */}
-                      <div
-                        className="flex h-12 w-12 items-center justify-center rounded-full text-lg font-bold"
-                        style={{ background: `${u.color}22`, color: u.color, border: `2px solid ${u.color}40` }}
-                      >
-                        {u.avatar}
-                      </div>
-                      <div className="text-center">
-                        <div className="font-display text-[12px] font-semibold text-foreground">{u.name}</div>
-                        <div className={`font-mono text-[9px] ${medal.text}`}>{medal.medal} #{u.rank}</div>
-                        <div className="mt-1 font-mono text-[11px] font-bold text-foreground">{u.xp.toLocaleString()} XP</div>
-                        <div className="font-mono text-[9px]" style={{ color: LEVEL_COLORS[u.level] }}>{u.level}</div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Table */}
-              <div className="overflow-hidden rounded-2xl border border-white/8">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b border-white/8 bg-white/[0.02]">
-                      <th className="px-4 py-3 text-left font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Rank</th>
-                      <th className="px-4 py-3 text-left font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Explorer</th>
-                      <th className="px-4 py-3 text-right font-mono text-[10px] uppercase tracking-widest text-muted-foreground">XP</th>
-                      <th className="hidden px-4 py-3 text-right font-mono text-[10px] uppercase tracking-widest text-muted-foreground sm:table-cell">Streak</th>
-                      <th className="hidden px-4 py-3 text-right font-mono text-[10px] uppercase tracking-widest text-muted-foreground md:table-cell">Planets</th>
-                      <th className="px-4 py-3 text-right font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Δ</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {displayUsers.slice(3).map((u) => {
+              {displayUsers.length > 0 && (
+                <div className="mb-6 grid grid-cols-3 gap-3">
+                  {[displayUsers[1], displayUsers[0], displayUsers[2]]
+                    .filter((u): u is typeof displayUsers[0] => Boolean(u))
+                    .map((u) => {
                       const medal = getMedalColor(u.rank);
                       return (
-                        <tr
-                          key={u.rank}
-                          className="border-b border-white/5 transition hover:bg-white/[0.02]"
-                        >
-                          <td className="px-4 py-3">
-                            <span className={`font-mono text-sm font-bold ${medal.text}`}>#{u.rank}</span>
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="flex items-center gap-2.5">
-                              <div
-                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold"
-                                style={{ background: `${u.color}22`, color: u.color }}
-                              >
-                                {u.avatar}
-                              </div>
-                              <div>
-                                <div className="font-display text-[13px] font-semibold text-foreground">{u.name}</div>
-                                <div className="font-mono text-[9px]" style={{ color: LEVEL_COLORS[u.level] }}>{u.level}</div>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 text-right font-mono text-sm font-bold text-foreground">{u.xp.toLocaleString()}</td>
-                          <td className="hidden px-4 py-3 text-right sm:table-cell">
-                            <span className="flex items-center justify-end gap-1 font-mono text-[11px] text-orange-400">
-                              <Flame className="h-3 w-3" /> {u.streak}d
-                            </span>
-                          </td>
-                          <td className="hidden px-4 py-3 text-right md:table-cell">
-                            <div className="flex items-center justify-end gap-0.5">
-                              {Array.from({ length: 8 }).map((_, i) => (
-                                <Star key={i} className={`h-2 w-2 ${i < u.planets ? "fill-secondary text-secondary" : "text-white/15"}`} />
-                              ))}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            {u.change > 0 ? (
-                              <span className="flex items-center justify-end gap-0.5 font-mono text-[10px] text-emerald-400"><TrendingUp className="h-3 w-3" />+{u.change}</span>
-                            ) : u.change < 0 ? (
-                              <span className="flex items-center justify-end gap-0.5 font-mono text-[10px] text-rose-400"><TrendingDown className="h-3 w-3" />{u.change}</span>
-                            ) : (
-                              <span className="flex items-center justify-end gap-0.5 font-mono text-[10px] text-muted-foreground"><Minus className="h-3 w-3" /></span>
-                            )}
-                          </td>
-                        </tr>
+                        <div key={u.rank} className={`flex flex-col items-center gap-2 rounded-2xl border ${medal.border} ${medal.bg} ${medal.shadow} p-3 transition`}>
+                          {/* Avatar */}
+                          <div
+                            className="flex h-12 w-12 items-center justify-center rounded-full text-lg font-bold"
+                            style={{ background: `${u.color}22`, color: u.color, border: `2px solid ${u.color}40` }}
+                          >
+                            {u.avatar}
+                          </div>
+                          <div className="text-center">
+                            <div className="font-display text-[12px] font-semibold text-foreground">{u.name}</div>
+                            <div className={`font-mono text-[9px] ${medal.text}`}>{medal.medal} #{u.rank}</div>
+                            <div className="mt-1 font-mono text-[11px] font-bold text-foreground">{u.xp.toLocaleString()} XP</div>
+                            <div className="font-mono text-[9px]" style={{ color: LEVEL_COLORS[u.level] || "#6B7280" }}>{u.level}</div>
+                          </div>
+                        </div>
                       );
                     })}
-                  </tbody>
-                </table>
+                </div>
+              )}
 
-                {/* User's own rank - pinned at bottom */}
-                <div className="border-t border-cyan-500/20 bg-cyan-950/20 p-4">
-                  <div className="flex items-center gap-3">
-                    <span className="font-mono text-sm font-bold text-secondary">#{userRank}</span>
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary/20 font-bold text-secondary text-xs">Y</div>
-                    <div className="flex-1">
-                      <div className="font-display text-[13px] font-semibold">You</div>
-                      <div className="font-mono text-[9px]" style={{ color: LEVEL_COLORS[userLevel] }}>{userLevel}</div>
+              {/* Table / Empty State */}
+              {displayUsers.length === 0 ? (
+                <div className="rounded-2xl border border-white/8 bg-white/[0.02] p-12 text-center my-6">
+                  <Trophy className="mx-auto h-10 w-10 text-amber-400/50" />
+                  <h3 className="mt-3 font-display text-base font-semibold text-foreground">No Ranked Explorers Yet</h3>
+                  <p className="mt-1 font-mono text-xs text-muted-foreground">Be the first to sign in and complete a learning module on Mercury to claim rank #1!</p>
+                </div>
+              ) : (
+                <div className="overflow-hidden rounded-2xl border border-white/8">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="border-b border-white/8 bg-white/[0.02]">
+                        <th className="px-4 py-3 text-left font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Rank</th>
+                        <th className="px-4 py-3 text-left font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Explorer</th>
+                        <th className="px-4 py-3 text-right font-mono text-[10px] uppercase tracking-widest text-muted-foreground">XP</th>
+                        <th className="hidden px-4 py-3 text-right font-mono text-[10px] uppercase tracking-widest text-muted-foreground sm:table-cell">Streak</th>
+                        <th className="hidden px-4 py-3 text-right font-mono text-[10px] uppercase tracking-widest text-muted-foreground md:table-cell">Planets</th>
+                        <th className="px-4 py-3 text-right font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Δ</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {displayUsers.map((u) => {
+                        const medal = getMedalColor(u.rank);
+                        return (
+                          <tr
+                            key={u.rank}
+                            className="border-b border-white/5 transition hover:bg-white/[0.02]"
+                          >
+                            <td className="px-4 py-3">
+                              <span className={`font-mono text-sm font-bold ${medal.text}`}>#{u.rank}</span>
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-2.5">
+                                <div
+                                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+                                  style={{ background: `${u.color}22`, color: u.color }}
+                                >
+                                  {u.avatar}
+                                </div>
+                                <div>
+                                  <div className="font-display text-[13px] font-semibold text-foreground">{u.name}</div>
+                                  <div className="font-mono text-[9px]" style={{ color: LEVEL_COLORS[u.level] || "#6B7280" }}>{u.level}</div>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono text-sm font-bold text-foreground">{u.xp.toLocaleString()}</td>
+                            <td className="hidden px-4 py-3 text-right sm:table-cell">
+                              <span className="flex items-center justify-end gap-1 font-mono text-[11px] text-orange-400">
+                                <Flame className="h-3 w-3" /> {u.streak}d
+                              </span>
+                            </td>
+                            <td className="hidden px-4 py-3 text-right md:table-cell">
+                              <div className="flex items-center justify-end gap-0.5">
+                                {Array.from({ length: 8 }).map((_, i) => (
+                                  <Star key={i} className={`h-2 w-2 ${i < u.planets ? "fill-secondary text-secondary" : "text-white/15"}`} />
+                                ))}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <span className="flex items-center justify-end gap-0.5 font-mono text-[10px] text-muted-foreground"><Minus className="h-3 w-3" /></span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+
+                  {/* User's own rank - pinned at bottom */}
+                  <div className="border-t border-cyan-500/20 bg-cyan-950/20 p-4">
+                    <div className="flex items-center gap-3">
+                      <span className="font-mono text-sm font-bold text-secondary">#{userRank}</span>
+                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary/20 font-bold text-secondary text-xs">Y</div>
+                      <div className="flex-1">
+                        <div className="font-display text-[13px] font-semibold">You</div>
+                        <div className="font-mono text-[9px]" style={{ color: LEVEL_COLORS[userLevel] || "#6B7280" }}>{userLevel}</div>
+                      </div>
+                      <span className="font-mono text-sm font-bold text-foreground">{userXP.toLocaleString()} XP</span>
                     </div>
-                    <span className="font-mono text-sm font-bold text-foreground">{userXP.toLocaleString()} XP</span>
-                  </div>
-                  <div className="mt-2 text-[10px] text-muted-foreground">
-                    You need <span className="text-secondary font-semibold">{(displayUsers[displayUsers.length - 1].xp - userXP).toLocaleString()} more XP</span> to enter the top {displayUsers.length}.
                   </div>
                 </div>
-              </div>
+              )}
             </motion.div>
           </div>
 
@@ -244,15 +265,17 @@ function LeaderboardPage() {
                 </div>
                 <h3 className="font-display text-base font-bold">Resets in 3d 14h</h3>
                 <p className="mt-1 text-[11px] text-muted-foreground">Top 10 explorers this week earn bonus XP, rare NFT drops, and a featured badge.</p>
-                <div className="mt-3 space-y-1.5">
-                  {displayUsers.slice(0, 3).map((u) => (
-                    <div key={u.rank} className="flex items-center gap-2 rounded-lg bg-white/5 px-2.5 py-1.5">
-                      <span className="font-mono text-[10px] text-amber-400">{u.rank === 1 ? "🥇" : u.rank === 2 ? "🥈" : "🥉"}</span>
-                      <span className="flex-1 font-display text-[12px] text-foreground">{u.name}</span>
-                      <span className="font-mono text-[10px] text-muted-foreground">{Math.round(u.xp * 0.08).toLocaleString()} XP</span>
-                    </div>
-                  ))}
-                </div>
+                {displayUsers.length > 0 && (
+                  <div className="mt-3 space-y-1.5">
+                    {displayUsers.slice(0, 3).map((u) => (
+                      <div key={u.rank} className="flex items-center gap-2 rounded-lg bg-white/5 px-2.5 py-1.5">
+                        <span className="font-mono text-[10px] text-amber-400">{u.rank === 1 ? "🥇" : u.rank === 2 ? "🥈" : "🥉"}</span>
+                        <span className="flex-1 font-display text-[12px] text-foreground">{u.name}</span>
+                        <span className="font-mono text-[10px] text-muted-foreground">{Math.round(u.xp * 0.08).toLocaleString()} XP</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Live Activity */}

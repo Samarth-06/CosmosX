@@ -146,36 +146,9 @@ export const ALL_BADGES: Badge[] = [
   },
 ];
 
-// ── Simulated leaderboard users ───────────────
-export const LEADERBOARD_USERS = [
-  { rank: 1, name: "NovaStellar", xp: 24800, level: "Galaxy Master" as UserLevel, streak: 47, planets: 8, avatar: "N", color: "#00E5FF" },
-  { rank: 2, name: "CryptoKnight", xp: 22100, level: "Galaxy Master" as UserLevel, streak: 31, planets: 8, avatar: "C", color: "#8B5CF6" },
-  { rank: 3, name: "BlockChainBob", xp: 19500, level: "Commander" as UserLevel, streak: 28, planets: 7, avatar: "B", color: "#F59E0B" },
-  { rank: 4, name: "StellarSage", xp: 17200, level: "Commander" as UserLevel, streak: 22, planets: 7, avatar: "S", color: "#10B981" },
-  { rank: 5, name: "OrbitEngineer", xp: 15600, level: "Commander" as UserLevel, streak: 19, planets: 6, avatar: "O", color: "#EC4899" },
-  { rank: 6, name: "HashQueen", xp: 13900, level: "Astronaut" as UserLevel, streak: 15, planets: 6, avatar: "H", color: "#F97316" },
-  { rank: 7, name: "SorobanDev", xp: 12100, level: "Astronaut" as UserLevel, streak: 12, planets: 5, avatar: "S", color: "#6366F1" },
-  { rank: 8, name: "DefiPilot", xp: 10800, level: "Astronaut" as UserLevel, streak: 9, planets: 5, avatar: "D", color: "#00E5FF" },
-  { rank: 9, name: "ZeroKnowledge", xp: 9400, level: "Astronaut" as UserLevel, streak: 7, planets: 4, avatar: "Z", color: "#8B5CF6" },
-  { rank: 10, name: "MerkleTree", xp: 8200, level: "Navigator" as UserLevel, streak: 5, planets: 4, avatar: "M", color: "#F59E0B" },
-  { rank: 11, name: "LedgerLord", xp: 7100, level: "Navigator" as UserLevel, streak: 4, planets: 3, avatar: "L", color: "#10B981" },
-  { rank: 12, name: "CosmicCoder", xp: 6300, level: "Navigator" as UserLevel, streak: 3, planets: 3, avatar: "C", color: "#EC4899" },
-  { rank: 13, name: "ByteWatcher", xp: 5500, level: "Navigator" as UserLevel, streak: 2, planets: 2, avatar: "B", color: "#F97316" },
-  { rank: 14, name: "QuantumNode", xp: 4200, level: "Explorer" as UserLevel, streak: 1, planets: 2, avatar: "Q", color: "#6366F1" },
-  { rank: 15, name: "VoidWalker", xp: 3100, level: "Explorer" as UserLevel, streak: 0, planets: 1, avatar: "V", color: "#00E5FF" },
-];
-
-// ── Simulated activity feed ───────────────────
-export const SIMULATED_ACTIVITY: ActivityItem[] = [
-  { id: "a1", user: "NovaStellar", action: "earned", planet: "Neptune", badge: "Mainnet Launch 🚀", timestamp: Date.now() - 1000 * 60 * 2 },
-  { id: "a2", user: "CryptoKnight", action: "completed", planet: "Jupiter", badge: "Contract Deployer 🤖", timestamp: Date.now() - 1000 * 60 * 7 },
-  { id: "a3", user: "StellarSage", action: "reached rank", planet: "", badge: "Commander ⭐", timestamp: Date.now() - 1000 * 60 * 12 },
-  { id: "a4", user: "HashQueen", action: "earned", planet: "Venus", badge: "Hash Cracker 🔐", timestamp: Date.now() - 1000 * 60 * 18 },
-  { id: "a5", user: "OrbitEngineer", action: "minted NFT on", planet: "Uranus", badge: "NFT Pioneer 💎", timestamp: Date.now() - 1000 * 60 * 25 },
-  { id: "a6", user: "BlockChainBob", action: "completed", planet: "Saturn", badge: "Token Forge 🪙", timestamp: Date.now() - 1000 * 60 * 31 },
-  { id: "a7", user: "DefiPilot", action: "earned", planet: "Mercury", badge: "Mercury Graduate 🎓", timestamp: Date.now() - 1000 * 60 * 45 },
-  { id: "a8", user: "SorobanDev", action: "reached", planet: "", badge: "7-day streak 🔥", timestamp: Date.now() - 1000 * 60 * 58 },
-];
+// ── Leaderboard & Activity (real data comes from Supabase) ───────────────
+export const LEADERBOARD_USERS: { rank: number; name: string; xp: number; level: UserLevel; streak: number; planets: number; avatar: string; color: string }[] = [];
+export const SIMULATED_ACTIVITY: ActivityItem[] = [];
 
 // ── Storage key ───────────────────────────────
 const STORAGE_KEY = "cosmosx_user_state_v1";
@@ -319,31 +292,7 @@ export function formatTimeAgo(timestamp: number): string {
   return `${Math.floor(hrs / 24)}d ago`;
 }
 
-// Seed demo XP so dashboard looks good on first load
+// Legacy seedDemoState — deprecated in favor of real Supabase authentication
 export function seedDemoState(): void {
-  const state = getUserState();
-  if (state.xp === 0 && state.earnedBadgeIds.length === 0) {
-    state.xp = 1250;
-    state.streak = 3;
-    const today = new Date().toISOString().split("T")[0];
-    state.lastLoginDate = today;
-    state.activityDates = [
-      new Date(Date.now() - 86400000 * 2).toISOString().split("T")[0],
-      new Date(Date.now() - 86400000).toISOString().split("T")[0],
-      today,
-    ];
-    state.planetProgress = {
-      mercury: 100,
-      venus: 0,
-      earth: 0,
-      mars: 0,
-      jupiter: 0,
-      saturn: 0,
-      uranus: 0,
-      neptune: 0,
-    };
-    state.completedPlanets = ["mercury"];
-    state.earnedBadgeIds = ["first_block", "mercury_graduate"];
-    saveUserState(state);
-  }
+  // No-op: Real user progress is managed via Supabase
 }
