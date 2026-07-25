@@ -2,11 +2,15 @@ import { useEffect, useState } from "react";
 import { ShieldCheck, ExternalLink, Loader2, FileCheck2, CircleDashed } from "lucide-react";
 import {
   ACHIEVEMENT_CONTRACT_ID,
+  STELLAR_NETWORK,
   explorerContractUrl,
   explorerTxUrl,
 } from "@/lib/stellar/network";
+import { EXTERNAL_MARKETPLACE_URL } from "@/lib/stellar/hub";
 import { getAchievementProof, type AchievementProof } from "./proof-store";
 import { checkHasAchievement } from "./readAchievement";
+
+const NETWORK_LABEL = STELLAR_NETWORK === "PUBLIC" ? "Stellar Mainnet" : "Stellar Testnet";
 
 function shortenMiddle(s: string, head = 6, tail = 6): string {
   return s.length > head + tail ? `${s.slice(0, head)}…${s.slice(-tail)}` : s;
@@ -51,7 +55,7 @@ export function ProofScreen() {
         <ShieldCheck className="h-4 w-4 text-secondary" />
         <span className="font-display text-sm font-semibold">On-Chain Proof</span>
         <span className="ml-auto rounded-full border border-cyan-500/25 bg-cyan-500/10 px-2 py-0.5 font-mono text-[8px] uppercase tracking-wider text-secondary">
-          Stellar Testnet
+          {NETWORK_LABEL}
         </span>
       </div>
 
@@ -121,12 +125,25 @@ export function ProofScreen() {
               <>
                 <CircleDashed className="h-3 w-3 text-amber-400" />
                 <span className="font-mono text-[10px] text-amber-300/90">
-                  Couldn't confirm on-chain right now (RPC busy, or contract was
-                  reset). The transaction link above is still valid proof.
+                  Couldn't confirm on-chain right now — the RPC may be temporarily busy.
+                  The transaction link above is still valid proof.
                 </span>
               </>
             )}
           </div>
+
+          {/* On Mainnet, route the player to an external marketplace. */}
+          {STELLAR_NETWORK === "PUBLIC" && (
+            <a
+              href={EXTERNAL_MARKETPLACE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2 inline-flex items-center gap-1 font-mono text-[10px] text-secondary hover:text-secondary/80"
+            >
+              Trade on external marketplace
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          )}
         </div>
       ) : (
         <p className="mt-2 px-1 font-mono text-[10px] leading-relaxed text-muted-foreground">

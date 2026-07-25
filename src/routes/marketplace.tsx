@@ -1,5 +1,4 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import AuthGate from "@/components/AuthGate";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -71,7 +70,7 @@ import {
   isContractConfigured,
   MARKETPLACE_CONTRACT_ID,
 } from "@/lib/stellar/marketplace-contract";
-import { explorerTxUrl, explorerContractUrl, STELLAR_NETWORK, STELLAR_RPC_URL } from "@/lib/stellar/network";
+import { explorerTxUrl, explorerContractUrl, explorerAccountUrl, STELLAR_NETWORK, STELLAR_RPC_URL } from "@/lib/stellar/network";
 
 import {
   AreaChart,
@@ -83,12 +82,13 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { toast, Toaster } from "sonner";
+import AuthGate from "@/components/AuthGate";
 
 export const Route = createFileRoute("/marketplace")({
-  component: MarketplacePageProtected,
+  component: MarketplaceProtected,
 });
 
-function MarketplacePageProtected() {
+function MarketplaceProtected() {
   return (
     <AuthGate>
       <MarketplacePage />
@@ -127,10 +127,9 @@ function MarketplacePage() {
   // ── Real wallet state (single source of truth) ──────────────────────────
   const wallet = useWallet();
 
-  // ── Real Testnet XLM balance (Phase 5, Objective 3) ─────────────────────
-  // The connected wallet's on-chain XLM is the source of truth once the
-  // contract is deployed (isContractConfigured()). In dev/stub mode we fall
-  // back to the simulated credit in marketplace-store.ts.
+  // ── Real wallet XLM balance — always live from Horizon when connected ────
+  // Decoupled from isContractConfigured(): we always want the real balance
+  // displayed, even when the marketplace contract hasn't been deployed yet.
   const liveMode = isContractConfigured();
   const balance = useXlmBalance(wallet.address);
 
@@ -139,6 +138,14 @@ function MarketplacePage() {
   // ownership, listings, and offers. localStorage remains the fallback when
   // the contract is unset or RPC reads fail (chain.ready === false).
   const chain = useMarketplaceChainState(wallet.address);
+
+  // ── Admin detection (with env-var fallback for stub/unconfigured mode) ───
+  // When the marketplace contract is not deployed, isAdmin comes from the
+  // VITE_MARKETPLACE_ADMIN_ADDRESS env var so admin controls still appear.
+  const adminAddressEnv: string =
+    (import.meta.env.VITE_MARKETPLACE_ADMIN_ADDRESS as string) ?? "";
+  const effectiveIsAdmin: boolean = chain.isAdmin ||
+    !!(wallet.address && adminAddressEnv && wallet.address === adminAddressEnv);
 
   // Navigation View State
   const [view, setView] = useState<"home" | "detail" | "dashboard">("home");
@@ -354,10 +361,18 @@ function MarketplacePage() {
     state,
   ]);
 
-  // ── Displayed balance (Phase 5) ─────────────────────────────────────────
-  // Live mode → real Testnet XLM from the wallet (source of truth).
-  // Dev/stub mode → simulated credit from the local store.
-  const displayBalance = liveMode ? balance.xlm : state.walletBalance;
+  // ── Displayed balance ───────────────────────────────────────────────────
+  // Always prefer the real Horizon balance when the wallet is connected and
+  // the balance hook has returned a valid value. Fall back to the simulated
+  // credit in stub mode only when there is no real data at all.
+  const displayBalance =
+    wallet.address && (balance.status === "ok" || balance.status === "unfunded")
+      ? balance.xlm
+      : wallet.address && balance.status === "error"
+        ? balance.xlm // preserve last-known balance on transient RPC error
+        : liveMode
+          ? balance.xlm
+          : state.walletBalance;
 
   /** Can the connected wallet afford `price` XLM right now? */
   const canAfford = useCallback(
@@ -680,8 +695,8 @@ function MarketplacePage() {
       <Toaster position="top-right" theme="dark" closeButton />
 
       {/* Starfield */}
-      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_center,white_0.7px,transparent_0.7px)] bg-size-[22px_22px] opacity-[0.06] z-0" />
-      <div className="pointer-events-none fixed inset-0 bg-linear-to-br from-indigo-950/5 via-transparent to-cyan-950/5 z-0" />
+      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_center,white_0.7px,transparent_0.7px)] bg-[size:22px_22px] opacity-[0.06] z-0" />
+      <div className="pointer-events-none fixed inset-0 bg-gradient-to-br from-indigo-950/5 via-transparent to-cyan-950/5 z-0" />
 
       {/* Educational overlay — conceptual explainer, not a tx simulator */}
       <FreighterSimulator
@@ -695,19 +710,12 @@ function MarketplacePage() {
       <header className="sticky top-0 z-40 border-b border-white/8 bg-background/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3">
-            <Link
-              to="/"
-              className="flex items-center gap-1 text-xs text-muted-foreground hover:text-white transition-colors border border-white/10 hover:border-white/20 bg-white/5 hover:bg-white/10 px-2.5 py-1 rounded-lg font-mono mr-1 cursor-pointer"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Back</span>
-            </Link>
-            <Link
-              to="/"
+            <span
+              onClick={() => navigateToView("home")}
               className="cursor-pointer font-display text-base font-extrabold tracking-tight text-white hover:opacity-80 transition"
             >
               Cosmos<span className="text-secondary">X</span>
-            </Link>
+            </span>
             <span className="text-white/20">/</span>
             <span
               onClick={() => navigateToView("home")}
@@ -732,35 +740,29 @@ function MarketplacePage() {
 
             {state.walletConnected && state.walletAddress ? (
               <div className="flex items-center gap-2">
-                <div className="rounded-l-xl bg-white/2 border border-r-0 border-white/5 px-3 py-1.5 flex items-center gap-1.5">
+                <div className="rounded-l-xl bg-white/[0.02] border border-r-0 border-white/5 px-3 py-1.5 flex items-center gap-1.5">
                   <Coins className="h-3.5 w-3.5 text-secondary" />
                   <span className="font-mono text-xs font-bold text-foreground">
-                    {liveMode && balance.loading && balance.status !== "ok"
+                    {balance.loading && balance.status !== "ok"
                       ? "…"
-                      : liveMode && balance.status === "error"
+                      : balance.status === "error"
                         ? "— "
                         : formatXlm(displayBalance)}{" "}
                     XLM
                   </span>
-                  {liveMode && (
-                    <span
-                      className={`font-mono text-[8px] uppercase tracking-wider ${
-                        chain.ready
-                          ? "text-emerald-400/80"
-                          : chain.loading
-                            ? "text-amber-400/80"
-                            : "text-rose-400/80"
-                      }`}
-                      title={
-                        chain.ready
-                          ? "Ownership, listings, and offers from the deployed marketplace contract"
-                          : chain.error ?? "Using local fallback for marketplace state"
-                      }
-                    >
-                      {chain.ready ? "on-chain" : chain.loading ? "sync…" : "local"}
-                    </span>
-                  )}
-                </div>
+                   <span
+                     className={`font-mono text-[8px] uppercase tracking-wider ${
+                       balance.status === "ok"
+                         ? "text-emerald-400/80"
+                         : balance.loading
+                           ? "text-amber-400/80"
+                           : "text-rose-400/80"
+                     }`}
+                     title={balance.status === "ok" ? "Live balance from Stellar Horizon" : balance.error ?? "Balance unavailable"}
+                   >
+                     {balance.status === "ok" ? "live" : balance.loading ? "..." : "-"}
+                   </span>
+                 </div>
                 <button
                   onClick={() => navigateToView("dashboard")}
                   className="rounded-r-xl bg-indigo-500/10 border border-indigo-500/20 px-3.5 py-1.5 text-xs font-mono font-semibold text-indigo-400 hover:bg-indigo-500/20 transition flex items-center gap-1.5"
@@ -779,7 +781,7 @@ function MarketplacePage() {
               <button
                 onClick={handleConnectWallet}
                 disabled={wallet.connecting || txPending}
-                className="rounded-xl bg-linear-to-r from-indigo-500 to-purple-600 px-4 py-2 text-xs font-semibold text-white shadow-[0_0_20px_-4px_rgba(99,102,241,0.5)] transition hover:shadow-[0_0_20px_rgba(99,102,241,0.7)] flex items-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed"
+                className="rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 px-4 py-2 text-xs font-semibold text-white shadow-[0_0_20px_-4px_rgba(99,102,241,0.5)] transition hover:shadow-[0_0_20px_rgba(99,102,241,0.7)] flex items-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 <Wallet className="h-3.5 w-3.5" />
                 {wallet.connecting ? "Connecting..." : "Connect Freighter"}
@@ -828,6 +830,26 @@ function MarketplacePage() {
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
               Stellar Ledger: <span className="text-white font-bold">#4,281,992</span>
             </span>
+            {MARKETPLACE_CONTRACT_ID && (
+              <a
+                href={explorerContractUrl(MARKETPLACE_CONTRACT_ID)}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center gap-1 text-indigo-400 hover:text-indigo-300 transition"
+                title="View Marketplace Contract on Stellar Expert"
+              >
+                <Globe className="h-3 w-3" />
+                Stellar Expert ↗
+              </a>
+            )}
+            <Link
+              to="/hub"
+              className="flex items-center gap-1 text-secondary hover:text-secondary/80 transition"
+              title="Mainnet Achievement Marketplace Hub"
+            >
+              <Award className="h-3 w-3" />
+              Mainnet Hub ↗
+            </Link>
           </div>
         </div>
       </div>
@@ -846,8 +868,32 @@ function MarketplacePage() {
               transition={{ duration: 0.3 }}
               className="space-y-12"
             >
+              {/* Education flow banner — links to the Mainnet Achievement Hub */}
+              <div className="rounded-2xl border border-secondary/20 bg-gradient-to-r from-slate-950 via-indigo-950/30 to-slate-950 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-secondary/15 border border-secondary/30 text-secondary">
+                    <Award className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <div className="font-mono text-[9px] font-bold uppercase tracking-widest text-secondary">
+                      Learn → Testnet → Mainnet Achievement → Trade
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      The Testnet Marketplace is your learning sandbox. Earn a verified Achievement NFT on Mainnet and trade it through the wider Stellar ecosystem.
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  to="/hub"
+                  className="shrink-0 inline-flex items-center gap-2 rounded-xl border border-secondary/30 bg-secondary/10 hover:bg-secondary/20 px-4 py-2 text-[11px] font-mono font-semibold text-secondary transition"
+                >
+                  View Mainnet Achievement Marketplace
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+
               {/* FEATURED HERO BANNER */}
-              <div className="relative rounded-3xl border border-amber-500/20 bg-linear-to-r from-slate-950 via-[#0a0f24] to-amber-950/20 p-6 sm:p-8 flex flex-col lg:flex-row items-center justify-between gap-8 overflow-hidden shadow-[0_0_40px_rgba(245,158,11,0.06)]">
+              <div className="relative rounded-3xl border border-amber-500/20 bg-gradient-to-r from-slate-950 via-[#0a0f24] to-amber-950/20 p-6 sm:p-8 flex flex-col lg:flex-row items-center justify-between gap-8 overflow-hidden shadow-[0_0_40px_rgba(245,158,11,0.06)]">
                 <div className="absolute inset-0 bg-[radial-gradient(circle_at_70%_50%,rgba(245,158,11,0.06)_0%,transparent_60%)] pointer-events-none" />
 
                 <div className="space-y-4 max-w-xl text-left">
@@ -901,7 +947,7 @@ function MarketplacePage() {
                         );
                       }
                       return (
-                        <span className="px-5 py-3 border border-white/10 bg-white/3 text-muted-foreground rounded-xl text-xs font-bold font-mono">
+                        <span className="px-5 py-3 border border-white/10 bg-white/[0.03] text-muted-foreground rounded-xl text-xs font-bold font-mono">
                           {featured.buyDisabledReason ?? featured.label}
                         </span>
                       );
@@ -909,7 +955,7 @@ function MarketplacePage() {
                   </div>
                 </div>
 
-                <div className="relative shrink-0 flex items-center justify-center h-72 w-72 bg-linear-to-br from-amber-500/5 to-transparent rounded-full border border-white/5">
+                <div className="relative shrink-0 flex items-center justify-center h-72 w-72 bg-gradient-to-br from-amber-500/5 to-transparent rounded-full border border-white/5">
                   <Planet3DViewer textureName="venus" color="#F59E0B" isLarge className="h-64 w-64" />
                   <div
                     className="absolute border border-amber-500/10 rounded-full w-[110%] h-[110%] pointer-events-none animate-spin"
@@ -930,7 +976,7 @@ function MarketplacePage() {
                   {COLLECTION_STATS.map((col, idx) => (
                     <div
                       key={idx}
-                      className={`rounded-2xl border ${col.border} bg-linear-to-br ${col.color} p-4 flex justify-between items-center`}
+                      className={`rounded-2xl border ${col.border} bg-gradient-to-br ${col.color} p-4 flex justify-between items-center`}
                     >
                       <div>
                         <span className="font-mono text-[10px] text-muted-foreground uppercase">Classification</span>
@@ -1186,16 +1232,16 @@ function MarketplacePage() {
 
                 {/* LEFT: 3D Globe + Chart */}
                 <div className="lg:col-span-7 space-y-6">
-                  <div className="relative h-95 rounded-3xl border border-white/8 bg-linear-to-b from-[#070b19] to-[#040816] overflow-hidden flex items-center justify-center p-6 shadow-2xl">
-                    <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.06)_0.6px,transparent_0.6px)] bg-size-[16px_16px] pointer-events-none" />
+                  <div className="relative h-[380px] rounded-3xl border border-white/8 bg-gradient-to-b from-[#070b19] to-[#040816] overflow-hidden flex items-center justify-center p-6 shadow-2xl">
+                    <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.06)_0.6px,transparent_0.6px)] bg-[size:16px_16px] pointer-events-none" />
                     <Planet3DViewer
                       textureName={currentExoplanet.textureName}
                       color={currentExoplanet.color}
                       isLarge
                       className="h-72 w-72 z-10"
                     />
-                    <div className="absolute border border-dashed rounded-full w-[70vw] h-[70vw] lg:w-120 lg:h-120 border-white/5 pointer-events-none animate-spin" style={{ animationDuration: "120s" }} />
-                    <div className="absolute border border-dotted rounded-full w-[60vw] h-[60vw] lg:w-100 lg:h-100 border-white/5 pointer-events-none animate-spin" style={{ animationDuration: "80s" }} />
+                    <div className="absolute border border-dashed rounded-full w-[70vw] h-[70vw] lg:w-[480px] lg:h-[480px] border-white/5 pointer-events-none animate-spin" style={{ animationDuration: "120s" }} />
+                    <div className="absolute border border-dotted rounded-full w-[60vw] h-[60vw] lg:w-[400px] lg:h-[400px] border-white/5 pointer-events-none animate-spin" style={{ animationDuration: "80s" }} />
                     <div
                       className="absolute inset-0 pointer-events-none opacity-20"
                       style={{ background: `radial-gradient(circle at center, ${currentExoplanet.color}15 0%, transparent 80%)` }}
@@ -1298,7 +1344,7 @@ function MarketplacePage() {
                           <p className="text-[10px] text-muted-foreground">Connect Freighter to trade this asset on Stellar ledger.</p>
                           <button
                             onClick={handleConnectWallet}
-                            className="w-full rounded-xl bg-linear-to-r from-indigo-500 to-purple-600 py-3 font-sans font-bold text-white shadow-lg transition hover:opacity-90"
+                            className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 py-3 font-sans font-bold text-white shadow-lg transition hover:opacity-90"
                           >
                             Connect Freighter Wallet
                           </button>
@@ -1373,12 +1419,12 @@ function MarketplacePage() {
                                 <button
                                   onClick={() => handleBuy(currentExoplanet.id)}
                                   disabled={txPending}
-                                  className="w-full rounded-xl bg-linear-to-r from-secondary to-indigo-500 py-3 font-sans font-bold text-slate-950 hover:text-white transition shadow-lg flex items-center justify-center gap-1.5 disabled:opacity-40"
+                                  className="w-full rounded-xl bg-gradient-to-r from-secondary to-indigo-500 py-3 font-sans font-bold text-slate-950 hover:text-white transition shadow-lg flex items-center justify-center gap-1.5 disabled:opacity-40"
                                 >
                                   Buy Exoplanet Token Now ({getPlanetPrice(currentExoplanet.id).toLocaleString()} XLM)
                                 </button>
                               ) : (
-                                <div className="w-full rounded-xl border border-white/10 bg-white/3 py-3 text-center text-[11px] text-muted-foreground font-sans font-semibold">
+                                <div className="w-full rounded-xl border border-white/10 bg-white/[0.03] py-3 text-center text-[11px] text-muted-foreground font-sans font-semibold">
                                   {tradeStatusFor(currentExoplanet.id).buyDisabledReason ?? tradeStatusFor(currentExoplanet.id).label}
                                 </div>
                               )}
@@ -1418,6 +1464,53 @@ function MarketplacePage() {
                     </div>
                   </div>
 
+                  {/* ON-CHAIN VERIFICATION LINKS */}
+                  <div className="rounded-2xl border border-indigo-500/15 bg-indigo-500/5 p-4 space-y-2.5">
+                    <h4 className="font-mono text-[10px] uppercase tracking-widest text-indigo-400 flex items-center gap-1.5">
+                      <Globe className="h-3.5 w-3.5" />
+                      Verify on Stellar Expert
+                    </h4>
+                    <p className="text-[10px] text-muted-foreground leading-relaxed">
+                      All ownership, listings, and transactions are permanently recorded on the Stellar blockchain.
+                      Verify independently without trusting CosmosX.
+                    </p>
+                    <div className="flex flex-col gap-1.5">
+                      {MARKETPLACE_CONTRACT_ID && (
+                        <a
+                          href={explorerContractUrl(MARKETPLACE_CONTRACT_ID)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="flex items-center justify-between rounded-xl border border-white/6 bg-white/[0.02] px-3 py-2 text-[10px] font-mono hover:border-indigo-500/30 transition group"
+                        >
+                          <span className="text-muted-foreground">Marketplace Contract</span>
+                          <span className="text-indigo-400 group-hover:text-indigo-300 flex items-center gap-1">
+                            {MARKETPLACE_CONTRACT_ID.slice(0, 8)}…{MARKETPLACE_CONTRACT_ID.slice(-6)}
+                            <ArrowRight className="h-3 w-3" />
+                          </span>
+                        </a>
+                      )}
+                      {(() => {
+                        const st = tradeStatusFor(currentExoplanet.id);
+                        const ownerAddress = st.owner;
+                        if (!ownerAddress) return null;
+                        return (
+                          <a
+                            href={explorerAccountUrl(ownerAddress)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex items-center justify-between rounded-xl border border-white/6 bg-white/[0.02] px-3 py-2 text-[10px] font-mono hover:border-emerald-500/30 transition group"
+                          >
+                            <span className="text-muted-foreground">Current Owner</span>
+                            <span className="text-emerald-400 group-hover:text-emerald-300 flex items-center gap-1">
+                              {ownerAddress.slice(0, 8)}…{ownerAddress.slice(-6)}
+                              <ArrowRight className="h-3 w-3" />
+                            </span>
+                          </a>
+                        );
+                      })()}
+                    </div>
+                  </div>
+
                   {/* SCIENTIFIC PARAMS */}
                   <div className="rounded-3xl border border-white/8 bg-slate-950/40 p-5 space-y-4">
                     <h4 className="font-display text-sm font-bold text-white tracking-tight">Stellar Telemetry Metrics</h4>
@@ -1446,9 +1539,9 @@ function MarketplacePage() {
                       <Coins className="h-4 w-4 text-accent" /> Active Ledger Offers
                     </h4>
                     {market.offers.filter((o) => o.planetId === currentExoplanet.id).length > 0 ? (
-                      <div className="space-y-2 max-h-40 overflow-y-auto font-mono text-[10px]">
+                      <div className="space-y-2 max-h-[160px] overflow-y-auto font-mono text-[10px]">
                         {market.offers.filter((o) => o.planetId === currentExoplanet.id).map((offer) => (
-                          <div key={offer.id} className="flex justify-between items-center bg-white/1 border border-white/5 rounded-xl p-2.5">
+                          <div key={offer.id} className="flex justify-between items-center bg-white/[0.01] border border-white/5 rounded-xl p-2.5">
                             <div>
                               <span className="text-white font-bold block">{offer.price.toLocaleString()} XLM</span>
                               <span className="text-muted-foreground">Bidder: {offer.bidderName} ({offer.bidder.slice(0, 6)}...)</span>
@@ -1474,7 +1567,7 @@ function MarketplacePage() {
                     <h4 className="font-display text-sm font-bold text-white tracking-tight flex items-center gap-1.5">
                       <History className="h-4 w-4 text-indigo-400" /> Consensus Ledger Logs
                     </h4>
-                    <div className="space-y-2 max-h-55 overflow-y-auto font-mono text-[9px]">
+                    <div className="space-y-2 max-h-[220px] overflow-y-auto font-mono text-[9px]">
                       {state.transactions.filter((tx) => tx.planetId === currentExoplanet.id).map((tx) => (
                         <div key={tx.id} className="border-b border-white/5 pb-2.5 space-y-1">
                           <div className="flex justify-between font-bold">
@@ -1487,17 +1580,18 @@ function MarketplacePage() {
                           </div>
                           {tx.price && <div className="text-emerald-400">Amount: {tx.price.toLocaleString()} XLM</div>}
                           <div className="text-muted-foreground text-[8px] flex items-center justify-between gap-2">
-                            {liveMode && /^[0-9a-f]{64}$/i.test(tx.txHash) ? (
+                            {/^[0-9a-f]{64}$/i.test(tx.txHash) ? (
                               <a
                                 href={explorerTxUrl(tx.txHash)}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-indigo-400 underline hover:text-indigo-300"
+                                className="text-indigo-400 underline hover:text-indigo-300 flex items-center gap-1"
+                                title="View on Stellar Expert"
                               >
-                                Hash: {tx.txHash.slice(0, 20)}... ↗
+                                Hash: {tx.txHash.slice(0, 20)}… ↗
                               </a>
                             ) : (
-                              <span>Hash: {tx.txHash.slice(0, 20)}...</span>
+                              <span>Hash: {tx.txHash.slice(0, 20)}…</span>
                             )}
                             <span className="text-indigo-400 border border-indigo-500/20 px-1 rounded bg-indigo-500/5">Ledger: #{tx.ledger}</span>
                           </div>
@@ -1527,7 +1621,7 @@ function MarketplacePage() {
               <div className="lg:col-span-4 space-y-6">
 
                 {/* Profile Card */}
-                <div className="rounded-3xl border border-white/8 bg-linear-to-b from-slate-900 to-[#040816] p-6 space-y-4">
+                <div className="rounded-3xl border border-white/8 bg-gradient-to-b from-slate-900 to-[#040816] p-6 space-y-4">
                   <div className="flex items-center gap-4">
                     <div className="h-16 w-16 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-4xl shadow-[0_0_15px_rgba(99,102,241,0.2)]">
                       {state.profile.avatar}
@@ -1538,7 +1632,7 @@ function MarketplacePage() {
                       <p className="font-mono text-[10px] text-muted-foreground">{state.profile.title}</p>
                     </div>
                   </div>
-                  <p className="font-sans text-xs text-muted-foreground leading-relaxed italic bg-white/1 border border-white/5 rounded-xl p-3">
+                  <p className="font-sans text-xs text-muted-foreground leading-relaxed italic bg-white/[0.01] border border-white/5 rounded-xl p-3">
                     "{state.profile.bio}"
                   </p>
                   {isEditingProfile ? (
@@ -1580,7 +1674,7 @@ function MarketplacePage() {
                     </h4>
                     <p className="font-mono text-[10px] text-muted-foreground">Connected address on Stellar Horizon network.</p>
                   </div>
-                  <div className="space-y-2 rounded-xl border border-white/5 bg-white/1 p-4 text-left">
+                  <div className="space-y-2 rounded-xl border border-white/5 bg-white/[0.01] p-4 text-left">
                     <span className="font-mono text-[9px] text-muted-foreground uppercase">
                       Ledger Balance {liveMode ? "(live · Horizon)" : "(dev credit)"}
                     </span>
@@ -1615,8 +1709,18 @@ function MarketplacePage() {
                       </p>
                     )}
                     {state.walletAddress && (
-                      <div className="pt-2 border-t border-white/5 mt-2 font-mono text-[9px] text-indigo-300 break-all select-all leading-tight">
-                        Address: <span className="text-white font-bold">{state.walletAddress}</span>
+                      <div className="pt-2 border-t border-white/5 mt-2 font-mono text-[9px] text-indigo-300 break-all select-all leading-tight space-y-1.5">
+                        <div>Address: <span className="text-white font-bold">{state.walletAddress}</span></div>
+                        <a
+                          href={explorerAccountUrl(state.walletAddress)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="flex items-center gap-1 text-indigo-400 hover:text-indigo-300 transition"
+                          title="View your wallet on Stellar Expert"
+                        >
+                          <Globe className="h-3 w-3" />
+                          View wallet on Stellar Expert ↗
+                        </a>
                       </div>
                     )}
                   </div>
@@ -1626,7 +1730,7 @@ function MarketplacePage() {
                         Disconnect Wallet
                       </button>
                     ) : (
-                      <button onClick={handleConnectWallet} className="w-full py-2 bg-linear-to-r from-indigo-500 to-purple-600 font-sans font-bold text-white rounded-xl text-xs transition">
+                      <button onClick={handleConnectWallet} className="w-full py-2 bg-gradient-to-r from-indigo-500 to-purple-600 font-sans font-bold text-white rounded-xl text-xs transition">
                         Connect Wallet
                       </button>
                     )}
@@ -1661,10 +1765,10 @@ function MarketplacePage() {
                       { label: "XLM balance", value: formatXlm(displayBalance) },
                       { label: "Purchases (local log)", value: liveStats.purchases },
                       { label: "Contract health", value: liveMode && chain.ready ? "OK" : liveMode ? "Degraded" : "Stub" },
-                      { label: "Role", value: chain.isAdmin ? "Administrator" : "Trader" },
+                      { label: "Role", value: effectiveIsAdmin ? "Administrator" : "Trader" },
                       { label: "Network", value: STELLAR_NETWORK || "TESTNET" },
                     ].map((row) => (
-                      <div key={row.label} className="border border-white/5 rounded-lg px-2 py-1.5 bg-white/1">
+                      <div key={row.label} className="border border-white/5 rounded-lg px-2 py-1.5 bg-white/[0.01]">
                         <div className="text-muted-foreground text-[8px] uppercase">{row.label}</div>
                         <div className="text-white font-bold mt-0.5">{row.value}</div>
                       </div>
@@ -1714,7 +1818,7 @@ function MarketplacePage() {
                       { label: "Active Listings", value: `${market.listings.filter((l) => market.ownedPlanets.includes(l.planetId)).length}`, color: "text-amber-400" },
                       { label: "Commander XP", value: `${learningState?.xp || 0} XP`, color: "text-emerald-400" },
                     ].map(({ label, value, color }) => (
-                      <div key={label} className="bg-white/1 border border-white/5 rounded-xl p-3">
+                      <div key={label} className="bg-white/[0.01] border border-white/5 rounded-xl p-3">
                         <span className="text-[8px] text-muted-foreground block uppercase">{label}</span>
                         <span className={`text-sm font-extrabold block mt-0.5 ${color}`}>{value}</span>
                       </div>
@@ -1763,7 +1867,7 @@ function MarketplacePage() {
                       { id: "watchlist", label: "Watchlist", icon: Heart, count: state.watchlist.length },
                       { id: "history", label: "Transaction Logs", icon: History, count: 0 },
                       { id: "certs", label: "Research Badges", icon: Trophy, count: 0 },
-                      ...(chain.isAdmin
+                      ...(effectiveIsAdmin
                         ? [{ id: "admin", label: "Admin", icon: Shield, count: 0 }]
                         : []),
                     ].map(({ id, label, icon: Icon, count }) => (
@@ -1846,7 +1950,7 @@ function MarketplacePage() {
                           {market.offers.filter((o) => market.ownedPlanets.includes(o.planetId)).map((offer) => {
                             const planet = EXOPLANETS_DATA.find((p) => p.id === offer.planetId);
                             return (
-                              <div key={offer.id} className="flex justify-between items-center border border-white/5 bg-white/1 rounded-2xl p-4">
+                              <div key={offer.id} className="flex justify-between items-center border border-white/5 bg-white/[0.01] rounded-2xl p-4">
                                 <div className="space-y-1">
                                   <span className="text-indigo-400 font-bold block">{planet?.name}</span>
                                   <span className="text-white text-sm font-bold block">{offer.price.toLocaleString()} XLM</span>
@@ -1900,7 +2004,7 @@ function MarketplacePage() {
                       </div>
                       <div className="space-y-3 font-mono text-[10px]">
                         {state.transactions.map((tx) => (
-                          <div key={tx.id} className="border border-white/5 bg-white/1 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                          <div key={tx.id} className="border border-white/5 bg-white/[0.01] rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
                             <div className="space-y-1.5">
                               <div className="flex items-center gap-2">
                                 <span className="text-indigo-400 font-bold uppercase">{tx.type} OPERATION</span>
@@ -1975,7 +2079,7 @@ function MarketplacePage() {
                       )}
                     </div>
 
-                    {chain.isAdmin && wallet.address && (
+                    {effectiveIsAdmin && wallet.address && (
                       <div id="subtab_admin" className="space-y-4 text-left scroll-mt-6">
                         <AdminPanel
                           walletAddress={wallet.address}

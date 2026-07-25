@@ -37,6 +37,10 @@ export function explorerContractUrl(contractId: string): string {
   return `${EXPLORER_BASE}/contract/${contractId}`;
 }
 
+export function explorerAccountUrl(account: string): string {
+  return `${EXPLORER_BASE}/account/${account}`;
+}
+
 if (!ACHIEVEMENT_CONTRACT_ID) {
   console.warn(
     "[stellar] VITE_ACHIEVEMENT_CONTRACT_ID is not set — achievement mint calls will fail. " +

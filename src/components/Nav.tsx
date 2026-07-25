@@ -9,6 +9,8 @@ const NAV_ITEMS = [
   { label: "Dashboard", to: "/dashboard" },
   { label: "Learn", to: "/" },
   { label: "Marketplace", to: "/marketplace" },
+  { label: "Hub", to: "/hub" },
+  { label: "Claim NFT", to: "/claim" },
   { label: "Docs", to: "/docs" },
   { label: "Community", to: "/community" },
   { label: "Leaderboard", to: "/leaderboard" },
