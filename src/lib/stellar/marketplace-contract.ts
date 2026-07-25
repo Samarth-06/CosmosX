@@ -242,9 +242,9 @@ export async function contractHasAsset(
   }
   try {
     const client = await readClient() as contract.Client & {
-      has_asset: (args: { address: string; asset_id: string }) => Promise<contract.AssembledTransaction<boolean>>;
+      has_asset: (args: { address: string; asset_id: string }, opts?: { timeoutInSeconds?: number }) => Promise<contract.AssembledTransaction<boolean>>;
     };
-    const tx = await client.has_asset({ address, asset_id: assetId });
+    const tx = await client.has_asset({ address, asset_id: assetId }, { timeoutInSeconds: 120 });
     return tx.result;
   } catch (err) {
     console.error("[marketplace-contract] contractHasAsset failed:", err);
@@ -265,9 +265,9 @@ export async function contractGetListing(
   }
   try {
     const client = await readClient() as contract.Client & {
-      get_listing: (args: { asset_id: string }) => Promise<contract.AssembledTransaction<ContractListing | null>>;
+      get_listing: (args: { asset_id: string }, opts?: { timeoutInSeconds?: number }) => Promise<contract.AssembledTransaction<ContractListing | null>>;
     };
-    const tx = await client.get_listing({ asset_id: assetId });
+    const tx = await client.get_listing({ asset_id: assetId }, { timeoutInSeconds: 120 });
     return tx.result;
   } catch (err) {
     console.error("[marketplace-contract] contractGetListing failed:", err);
@@ -288,9 +288,9 @@ export async function contractGetOffers(
   }
   try {
     const client = await readClient() as contract.Client & {
-      get_offers: (args: { asset_id: string }) => Promise<contract.AssembledTransaction<ContractOffer[]>>;
+      get_offers: (args: { asset_id: string }, opts?: { timeoutInSeconds?: number }) => Promise<contract.AssembledTransaction<ContractOffer[]>>;
     };
-    const tx = await client.get_offers({ asset_id: assetId });
+    const tx = await client.get_offers({ asset_id: assetId }, { timeoutInSeconds: 120 });
     return tx.result ?? [];
   } catch (err) {
     console.error("[marketplace-contract] contractGetOffers failed:", err);
@@ -314,9 +314,9 @@ export async function contractGetMintedSupply(
     const client = (await readClient()) as contract.Client & {
       get_minted_supply: (args: {
         asset_id: string;
-      }) => Promise<contract.AssembledTransaction<number>>;
+      }, opts?: { timeoutInSeconds?: number }) => Promise<contract.AssembledTransaction<number>>;
     };
-    const tx = await client.get_minted_supply({ asset_id: assetId });
+    const tx = await client.get_minted_supply({ asset_id: assetId }, { timeoutInSeconds: 120 });
     return Number(tx.result ?? 0);
   } catch (err) {
     console.error("[marketplace-contract] contractGetMintedSupply failed:", err);
@@ -340,9 +340,9 @@ export async function contractOwnerOf(
   }
   try {
     const client = await readClient() as contract.Client & {
-      owner_of: (args: { asset_id: string }) => Promise<contract.AssembledTransaction<string | null>>;
+      owner_of: (args: { asset_id: string }, opts?: { timeoutInSeconds?: number }) => Promise<contract.AssembledTransaction<string | null>>;
     };
-    const tx = await client.owner_of({ asset_id: assetId });
+    const tx = await client.owner_of({ asset_id: assetId }, { timeoutInSeconds: 120 });
     return tx.result ?? null;
   } catch (err) {
     // Older deployed WASM panics (UnreachableCodeReached) for unminted assets.
@@ -373,12 +373,12 @@ export async function contractList(
   }
   try {
     const client = await writeClient(signerAddress) as contract.Client & {
-      list: (args: { asset_id: string; price: bigint }) => Promise<contract.AssembledTransaction<void>>;
+      list: (args: { asset_id: string; price: bigint }, opts?: { timeoutInSeconds?: number }) => Promise<contract.AssembledTransaction<void>>;
     };
     const tx = await client.list({
       asset_id: assetId,
       price: xlmToStroops(priceXlm),
-    });
+    }, { timeoutInSeconds: 120 });
     const sent = await tx.signAndSend();
     const { txHash, ledger } = extractTxMeta(sent);
     return { success: true, txHash, ledger };
@@ -403,9 +403,9 @@ export async function contractDelist(
   }
   try {
     const client = await writeClient(signerAddress) as contract.Client & {
-      delist: (args: { asset_id: string }) => Promise<contract.AssembledTransaction<void>>;
+      delist: (args: { asset_id: string }, opts?: { timeoutInSeconds?: number }) => Promise<contract.AssembledTransaction<void>>;
     };
-    const tx = await client.delist({ asset_id: assetId });
+    const tx = await client.delist({ asset_id: assetId }, { timeoutInSeconds: 120 });
     const sent = await tx.signAndSend();
     const { txHash, ledger } = extractTxMeta(sent);
     return { success: true, txHash, ledger };
@@ -433,9 +433,9 @@ export async function contractBuy(
   }
   try {
     const client = await writeClient(buyerAddress) as contract.Client & {
-      buy: (args: { asset_id: string; buyer: string }) => Promise<contract.AssembledTransaction<void>>;
+      buy: (args: { asset_id: string; buyer: string }, opts?: { timeoutInSeconds?: number }) => Promise<contract.AssembledTransaction<void>>;
     };
-    const tx = await client.buy({ asset_id: assetId, buyer: buyerAddress });
+    const tx = await client.buy({ asset_id: assetId, buyer: buyerAddress }, { timeoutInSeconds: 120 });
     const sent = await tx.signAndSend();
     const { txHash, ledger } = extractTxMeta(sent);
     return { success: true, txHash, ledger };
@@ -466,13 +466,13 @@ export async function contractMakeOffer(
   }
   try {
     const client = await writeClient(bidderAddress) as contract.Client & {
-      make_offer: (args: { asset_id: string; price: bigint; bidder: string }) => Promise<contract.AssembledTransaction<bigint>>;
+      make_offer: (args: { asset_id: string; price: bigint; bidder: string }, opts?: { timeoutInSeconds?: number }) => Promise<contract.AssembledTransaction<bigint>>;
     };
     const tx = await client.make_offer({
       asset_id: assetId,
       price: xlmToStroops(priceXlm),
       bidder: bidderAddress,
-    });
+    }, { timeoutInSeconds: 120 });
     const sent = await tx.signAndSend();
     const { txHash, ledger } = extractTxMeta(sent);
     // The AssembledTransaction result carries the offer_id returned by the contract
@@ -502,12 +502,12 @@ export async function contractAcceptOffer(
   }
   try {
     const client = await writeClient(ownerAddress) as contract.Client & {
-      accept_offer: (args: { asset_id: string; offer_id: bigint }) => Promise<contract.AssembledTransaction<void>>;
+      accept_offer: (args: { asset_id: string; offer_id: bigint }, opts?: { timeoutInSeconds?: number }) => Promise<contract.AssembledTransaction<void>>;
     };
     const tx = await client.accept_offer({
       asset_id: assetId,
       offer_id: offerId,
-    });
+    }, { timeoutInSeconds: 120 });
     const sent = await tx.signAndSend();
     const { txHash, ledger } = extractTxMeta(sent);
     return { success: true, txHash, ledger };
@@ -534,12 +534,12 @@ export async function contractRejectOffer(
   }
   try {
     const client = await writeClient(ownerAddress) as contract.Client & {
-      reject_offer: (args: { asset_id: string; offer_id: bigint }) => Promise<contract.AssembledTransaction<void>>;
+      reject_offer: (args: { asset_id: string; offer_id: bigint }, opts?: { timeoutInSeconds?: number }) => Promise<contract.AssembledTransaction<void>>;
     };
     const tx = await client.reject_offer({
       asset_id: assetId,
       offer_id: offerId,
-    });
+    }, { timeoutInSeconds: 120 });
     const sent = await tx.signAndSend();
     const { txHash, ledger } = extractTxMeta(sent);
     return { success: true, txHash, ledger };
@@ -568,9 +568,9 @@ export async function contractTransfer(
   }
   try {
     const client = await writeClient(signerAddress) as contract.Client & {
-      transfer: (args: { asset_id: string; to: string }) => Promise<contract.AssembledTransaction<void>>;
+      transfer: (args: { asset_id: string; to: string }, opts?: { timeoutInSeconds?: number }) => Promise<contract.AssembledTransaction<void>>;
     };
-    const tx = await client.transfer({ asset_id: assetId, to: toAddress });
+    const tx = await client.transfer({ asset_id: assetId, to: toAddress }, { timeoutInSeconds: 120 });
     const sent = await tx.signAndSend();
     const { txHash, ledger } = extractTxMeta(sent);
     return { success: true, txHash, ledger };
@@ -591,9 +591,9 @@ export async function contractGetAdmin(): Promise<string | null> {
   }
   try {
     const client = (await readClient()) as contract.Client & {
-      get_admin: () => Promise<contract.AssembledTransaction<string>>;
+      get_admin: (args?: any, opts?: { timeoutInSeconds?: number }) => Promise<contract.AssembledTransaction<string>>;
     };
-    const tx = await client.get_admin();
+    const tx = await client.get_admin(undefined, { timeoutInSeconds: 120 });
     return tx.result ?? null;
   } catch (err) {
     console.error("[marketplace-contract] contractGetAdmin failed:", err);
@@ -642,7 +642,7 @@ export async function contractRegisterAsset(
           uri: string;
           max_supply: number;
         };
-      }) => Promise<contract.AssembledTransaction<void>>;
+      }, opts?: { timeoutInSeconds?: number }) => Promise<contract.AssembledTransaction<void>>;
     };
 
     // Wrap enum strings in { tag } union objects required by the Soroban SDK.
@@ -659,7 +659,7 @@ export async function contractRegisterAsset(
     const tx = await client.register_asset({
       asset_id: assetId,
       metadata: sorobanMetadata,
-    });
+    }, { timeoutInSeconds: 120 });
     const sent = await tx.signAndSend();
     const { txHash, ledger } = extractTxMeta(sent);
     console.info(`[marketplace-contract] register_asset ✓ ${assetId} tx=${txHash ?? "—"}`);
@@ -692,9 +692,9 @@ export async function contractMintTo(
       mint_to: (args: {
         asset_id: string;
         to: string;
-      }) => Promise<contract.AssembledTransaction<void>>;
+      }, opts?: { timeoutInSeconds?: number }) => Promise<contract.AssembledTransaction<void>>;
     };
-    const tx = await client.mint_to({ asset_id: assetId, to: toAddress });
+    const tx = await client.mint_to({ asset_id: assetId, to: toAddress }, { timeoutInSeconds: 120 });
     const sent = await tx.signAndSend();
     const { txHash, ledger } = extractTxMeta(sent);
     return { success: true, txHash, ledger };
@@ -727,9 +727,9 @@ export async function isAssetRegistered(assetId: string): Promise<boolean> {
     const client = (await readClient()) as contract.Client & {
       get_metadata: (args: {
         asset_id: string;
-      }) => Promise<contract.AssembledTransaction<ContractAssetMetadata | null>>;
+      }, opts?: { timeoutInSeconds?: number }) => Promise<contract.AssembledTransaction<ContractAssetMetadata | null>>;
     };
-    const tx = await client.get_metadata({ asset_id: assetId });
+    const tx = await client.get_metadata({ asset_id: assetId }, { timeoutInSeconds: 120 });
     // New WASM returns Option; older WASM panics → catch below → false.
     return tx.result !== null && tx.result !== undefined;
   } catch {

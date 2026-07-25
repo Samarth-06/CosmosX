@@ -51,7 +51,7 @@ const STEP_LABELS: Record<string, string> = {
 
 function ClaimPage() {
   const { address } = useWallet();
-  const { mint, status, txHash, error, reset } = useMintAchievement();
+  const { mint, status, txHash, error, reset } = useMintAchievement("mainnet");
   const [particles, setParticles] = useState<{ id: number; x: number; y: number; size: number; color: string }[]>([]);
 
   const busy = status === "building" || status === "signing" || status === "submitting";

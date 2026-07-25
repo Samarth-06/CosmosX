@@ -1037,6 +1037,35 @@ export default function MercuryModule() {
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
+  // ── ?dev=complete shortcut ───────────────────────────────────────────────
+  // Visiting /planets/mercury?dev=complete writes full completion state to
+  // localStorage and immediately jumps to the graduation/mint screen.
+  // Uses window.location.search directly to avoid TanStack Router type conflicts.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const devParam = new URLSearchParams(window.location.search).get("dev");
+    if (devParam !== "complete") return;
+    try {
+      localStorage.setItem("cosmos-x-mercury-step", "completed");
+      localStorage.setItem("cosmos-x-verified-modules", JSON.stringify([1,2,3,4,5,6,7,8]));
+      const scores: Record<string, { score: number; maxScore: number; passed: boolean }> = {
+        "task1_1": { score: 15, maxScore: 15, passed: true },
+        "task1_2": { score: 10, maxScore: 10, passed: true },
+        "task1_3": { score: 10, maxScore: 10, passed: true },
+      };
+      for (let m = 2; m <= 8; m++) {
+        for (let t = 1; t <= 5; t++) {
+          scores[`task${m}_${t}`] = { score: 10, maxScore: 10, passed: true };
+        }
+      }
+      localStorage.setItem("cosmos-x-task-scores", JSON.stringify(scores));
+      setTask("completed");
+    } catch (err) {
+      console.error("[dev=complete] failed:", err);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Sync state on mount
   useEffect(() => {
     try {

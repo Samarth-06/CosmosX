@@ -1,7 +1,7 @@
 import { useState, useCallback } from "react";
 import { contract, rpc as StellarRpc } from "@stellar/stellar-sdk";
 import { getWalletKit } from "@/lib/stellar/walletKit";
-import { saveAchievementProof } from "./proof-store";
+import { saveAchievementProof, type AchievementKind } from "./proof-store";
 import {
   STELLAR_NETWORK_PASSPHRASE,
   STELLAR_RPC_URL,
@@ -115,14 +115,11 @@ async function buildClient(playerAddress: string): Promise<AchievementClient> {
 /**
  * Drives the on-chain achievement mint from the player's connected wallet.
  *
- * Key improvements over the original:
- * - Retries the `Client.from()` spec fetch (slow on Mainnet first call).
- * - Uses explicit `timeoutInSeconds: 120` on every RPC call.
- * - Retries the `has_achievement` preflight once before failing.
- * - Falls back to polling the Stellar RPC server directly if `signAndSend`
- *   doesn't return a clear SUCCESS, so we catch "already confirmed" cases.
+ * @param kind - Which achievement storage slot to use.
+ *   "mercury" (default) = Testnet claim on the Mercury completion screen.
+ *   "mainnet" = soulbound Achievement NFT from /claim.
  */
-export function useMintAchievement() {
+export function useMintAchievement(kind: AchievementKind = "mercury") {
   const [status, setStatus] = useState<MintStatus>("idle");
   const [txHash, setTxHash] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -238,11 +235,10 @@ export function useMintAchievement() {
 
       // Step 6 — Persist the proof so it survives navigation.
       if (hash) {
-        saveAchievementProof({
-          address: playerAddress,
-          txHash: hash,
-          claimedAt: new Date().toISOString(),
-        });
+        saveAchievementProof(
+          { address: playerAddress, txHash: hash, claimedAt: new Date().toISOString(), kind },
+          kind,
+        );
       }
 
       setStatus("success");
