@@ -23,9 +23,7 @@ export default defineConfig({
       },
     },
     optimizeDeps: {
-      // Exclude the wallets-kit from pre-bundling so its internal twind dep isn't
-      // analyzed by Rolldown during dep-scan.
-      exclude: ["@creit.tech/stellar-wallets-kit"],
+      include: ["@stellar/freighter-api", "@creit.tech/stellar-wallets-kit"],
     },
   },
 });

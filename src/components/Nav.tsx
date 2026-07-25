@@ -10,7 +10,7 @@ const NAV_ITEMS = [
   { label: "Learn", to: "/" },
   { label: "Marketplace", to: "/marketplace" },
   { label: "Hub", to: "/hub" },
-  { label: "Claim NFT", to: "/claim" },
+  { label: "Claim", to: "/claim" },
   { label: "Docs", to: "/docs" },
   { label: "Community", to: "/community" },
   { label: "Leaderboard", to: "/leaderboard" },
@@ -62,7 +62,7 @@ export default function Nav() {
                 <Link
                   to={i.to as any}
                   activeProps={{ className: "bg-white/10 text-foreground" }}
-                  className="rounded-full px-3 py-1.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground"
+                  className="rounded-full px-3 py-1.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground whitespace-nowrap"
                 >
                   {i.label}
                 </Link>
@@ -84,7 +84,7 @@ export default function Nav() {
 
             <button
               onClick={handleAuthClick}
-              className="rounded-full bg-linear-to-r from-primary to-primary-glow px-4 py-1.5 text-[13px] font-semibold text-primary-foreground shadow-[0_0_20px_-4px_var(--color-primary)] transition hover:shadow-[0_0_28px_-2px_var(--color-primary)] cursor-pointer flex items-center justify-center gap-1.5"
+              className="rounded-full bg-gradient-to-r from-cyan-500 to-cyan-400 hover:from-cyan-400 hover:to-cyan-300 px-4 py-1.5 text-[12px] font-extrabold text-slate-950 shadow-[0_0_16px_rgba(6,182,212,0.4)] transition cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
               {user && <LogOut className="w-3.5 h-3.5" />}
               <span>{user ? "Sign out" : "Sign in with Google"}</span>

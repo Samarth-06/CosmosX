@@ -45,8 +45,8 @@ function ClaimProtected() {
   );
 }
 
-const NETWORK_LABEL = STELLAR_NETWORK === "PUBLIC" ? "Stellar Mainnet" : "Stellar Testnet";
-const IS_MAINNET = STELLAR_NETWORK === "PUBLIC";
+const NETWORK_LABEL = "Stellar Mainnet";
+const IS_MAINNET = true;
 
 // ── Status step labels ──────────────────────────────────────────────────────
 const STEP_LABELS: Record<string, string> = {
@@ -59,7 +59,7 @@ const STEP_LABELS: Record<string, string> = {
 };
 
 function ClaimPage() {
-  const { address } = useWallet();
+  const { address, connect } = useWallet();
   const { mint, status, txHash, error, reset } = useMintAchievement("mainnet");
   const [particles, setParticles] = useState<{ id: number; x: number; y: number; size: number; color: string }[]>([]);
 
@@ -417,13 +417,19 @@ function ClaimPage() {
                     )}
 
                     <button
-                      onClick={() => address && mint(address)}
-                      disabled={!address || busy}
+                      onClick={() => {
+                        if (!address) {
+                          void connect();
+                        } else {
+                          void mint(address);
+                        }
+                      }}
+                      disabled={busy}
                       className={`w-full flex items-center justify-center gap-2 rounded-2xl py-3.5 text-[13px] font-bold tracking-wide transition-all ${
-                        !address
-                          ? "bg-white/5 border border-white/8 text-muted-foreground cursor-not-allowed"
-                          : busy
-                            ? "bg-amber-400/60 text-slate-950/60 cursor-wait"
+                        busy
+                          ? "bg-amber-400/60 text-slate-950/60 cursor-wait"
+                          : !address
+                            ? "bg-cyan-500 hover:bg-cyan-400 text-slate-950 shadow-[0_0_25px_-4px_rgba(6,182,212,0.6)] hover:shadow-[0_0_35px_-2px_rgba(6,182,212,0.8)] cursor-pointer"
                             : "bg-gradient-to-r from-amber-400 to-amber-300 text-slate-950 shadow-[0_0_30px_-4px_rgba(251,191,36,0.6)] hover:shadow-[0_0_40px_-2px_rgba(251,191,36,0.8)] hover:scale-[1.01]"
                       }`}
                     >

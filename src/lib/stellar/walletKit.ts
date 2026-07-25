@@ -28,8 +28,9 @@ import type { StellarWalletsKit as StellarWalletsKitType } from "@creit.tech/ste
 export const FREIGHTER_ID = "freighter";
 
 let kitPromise: Promise<typeof StellarWalletsKitType> | null = null;
+let currentNetworkMode: "testnet" | "mainnet" | null = null;
 
-async function initKit(): Promise<typeof StellarWalletsKitType> {
+async function initKit(networkMode: "testnet" | "mainnet"): Promise<typeof StellarWalletsKitType> {
   // All wallet imports are dynamic so they stay out of the SSR bundle.
   const { StellarWalletsKit, Networks } = await import(
     "@creit.tech/stellar-wallets-kit"
@@ -41,13 +42,16 @@ async function initKit(): Promise<typeof StellarWalletsKitType> {
     "@creit.tech/stellar-wallets-kit/modules/xbull"
   );
 
+  const envNetwork = import.meta.env.VITE_STELLAR_NETWORK;
+  const isPublic = networkMode === "mainnet" || envNetwork === "PUBLIC";
+
   StellarWalletsKit.init({
-    // The one line to change for a future Mainnet build: Networks.PUBLIC.
-    network: Networks.TESTNET,
+    network: isPublic ? Networks.PUBLIC : Networks.TESTNET,
     // Freighter first (what most players/judges have); xBull as a free extra.
     modules: [new FreighterModule(), new xBullModule()],
   });
 
+  currentNetworkMode = networkMode;
   return StellarWalletsKit;
 }
 
@@ -58,7 +62,7 @@ async function initKit(): Promise<typeof StellarWalletsKitType> {
  * Must be called from the browser (i.e. from a user interaction). Throws a
  * clear error if invoked during SSR.
  */
-export function getWalletKit(): Promise<typeof StellarWalletsKitType> {
+export function getWalletKit(networkMode: "testnet" | "mainnet" = "testnet"): Promise<typeof StellarWalletsKitType> {
   if (typeof window === "undefined") {
     return Promise.reject(
       new Error(
@@ -67,8 +71,8 @@ export function getWalletKit(): Promise<typeof StellarWalletsKitType> {
       ),
     );
   }
-  if (!kitPromise) {
-    kitPromise = initKit();
+  if (!kitPromise || currentNetworkMode !== networkMode) {
+    kitPromise = initKit(networkMode);
   }
   return kitPromise;
 }

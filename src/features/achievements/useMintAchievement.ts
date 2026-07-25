@@ -90,26 +90,53 @@ async function withRetry<T>(
  * Build and return a contract.Client connected to the Achievement contract.
  * Extracted so we can retry independently of the mint call.
  */
-async function buildClient(playerAddress: string): Promise<AchievementClient> {
-  const kit = await getWalletKit();
-  return (await contract.Client.from({
-    contractId: ACHIEVEMENT_CONTRACT_ID,
-    networkPassphrase: STELLAR_NETWORK_PASSPHRASE,
-    rpcUrl: STELLAR_RPC_URL,
-    publicKey: playerAddress,
-    signTransaction: (xdr, opts) =>
-      kit.signTransaction(xdr, {
-        address: playerAddress,
-        networkPassphrase: STELLAR_NETWORK_PASSPHRASE,
-        ...opts,
-      }),
-    signAuthEntry: (authEntry, opts) =>
-      kit.signAuthEntry(authEntry, {
-        address: playerAddress,
-        networkPassphrase: STELLAR_NETWORK_PASSPHRASE,
-        ...opts,
-      }),
-  })) as AchievementClient;
+async function buildClient(playerAddress: string, kind: AchievementKind = "mercury"): Promise<AchievementClient> {
+  const isMainnet = kind === "mainnet";
+  const kit = await getWalletKit(isMainnet ? "mainnet" : "testnet");
+
+  const targetContractId = isMainnet
+    ? ((import.meta.env.VITE_MAINNET_ACHIEVEMENT_CONTRACT_ID as string) || ACHIEVEMENT_CONTRACT_ID)
+    : ACHIEVEMENT_CONTRACT_ID;
+
+  const targetPassphrase = isMainnet
+    ? ((import.meta.env.VITE_MAINNET_STELLAR_NETWORK_PASSPHRASE as string) || "Public Global Stellar Network ; September 2015")
+    : STELLAR_NETWORK_PASSPHRASE;
+
+  const primaryRpc = isMainnet
+    ? ((import.meta.env.VITE_MAINNET_STELLAR_RPC_URL as string) || "https://soroban-rpc.mainnet.stellar.org")
+    : STELLAR_RPC_URL;
+
+  const rpcCandidates = isMainnet
+    ? [primaryRpc, "https://mainnet.soroban.stellar.org"].filter(Boolean)
+    : [primaryRpc, "https://soroban-testnet.stellar.org"].filter(Boolean);
+
+  let lastErr: unknown;
+  for (const rpcUrl of rpcCandidates) {
+    try {
+      return (await contract.Client.from({
+        contractId: targetContractId,
+        networkPassphrase: targetPassphrase,
+        rpcUrl,
+        publicKey: playerAddress,
+        signTransaction: (xdr, opts) =>
+          kit.signTransaction(xdr, {
+            address: playerAddress,
+            networkPassphrase: targetPassphrase,
+            ...opts,
+          }),
+        signAuthEntry: (authEntry, opts) =>
+          kit.signAuthEntry(authEntry, {
+            address: playerAddress,
+            networkPassphrase: targetPassphrase,
+            ...opts,
+          }),
+      })) as AchievementClient;
+    } catch (err) {
+      console.warn(`[mint] RPC ${rpcUrl} failed Client.from, trying next candidate...`, err);
+      lastErr = err;
+    }
+  }
+  throw lastErr;
 }
 
 /**
@@ -134,7 +161,12 @@ export function useMintAchievement(kind: AchievementKind = "mercury") {
     setError(null);
     setTxHash(null);
 
-    if (!ACHIEVEMENT_CONTRACT_ID) {
+    const isMainnet = kind === "mainnet";
+    const targetContractId = isMainnet
+      ? ((import.meta.env.VITE_MAINNET_ACHIEVEMENT_CONTRACT_ID as string) || ACHIEVEMENT_CONTRACT_ID)
+      : ACHIEVEMENT_CONTRACT_ID;
+
+    if (!targetContractId) {
       setError(
         "No contract configured. Set VITE_ACHIEVEMENT_CONTRACT_ID in .env.local.",
       );
@@ -148,7 +180,7 @@ export function useMintAchievement(kind: AchievementKind = "mercury") {
       // Step 1 — Build the client (fetches WASM spec from RPC).
       // Retry up to 3 times with 3 s backoff — Mainnet RPC can be slow.
       const client = await withRetry(
-        () => buildClient(playerAddress),
+        () => buildClient(playerAddress, kind),
         3,
         3000,
         "Client.from",
@@ -204,8 +236,11 @@ export function useMintAchievement(kind: AchievementKind = "mercury") {
         // Double-check via a direct RPC poll before declaring failure.
         if (hash) {
           try {
-            const server = new StellarRpc.Server(STELLAR_RPC_URL, {
-              allowHttp: STELLAR_RPC_URL.startsWith("http://"),
+            const activeRpc = isMainnet
+              ? ((import.meta.env.VITE_MAINNET_STELLAR_RPC_URL as string) || "https://soroban-rpc.mainnet.stellar.org")
+              : STELLAR_RPC_URL;
+            const server = new StellarRpc.Server(activeRpc, {
+              allowHttp: activeRpc.startsWith("http://"),
             });
             const pollResult = await server.getTransaction(hash);
             if ((pollResult as { status?: string }).status === "SUCCESS") {
@@ -244,10 +279,10 @@ export function useMintAchievement(kind: AchievementKind = "mercury") {
       setStatus("success");
     } catch (err) {
       console.error("[mint] failed:", err);
-      setError(friendlyError(err));
+      setError(friendlyError(err, kind));
       setStatus("error");
     }
-  }, []);
+  }, [kind]);
 
   return { mint, status, txHash, error, reset };
 }
@@ -257,7 +292,9 @@ export function useMintAchievement(kind: AchievementKind = "mercury") {
  * failure modes, while never hiding the real error (it's always console.error'd
  * above for debugging).
  */
-function friendlyError(err: unknown): string {
+function friendlyError(err: unknown, kind: AchievementKind = "mercury"): string {
+  const isMainnet = kind === "mainnet";
+  const label = isMainnet ? "Stellar Mainnet" : (STELLAR_NETWORK === "PUBLIC" ? "Stellar Mainnet" : "Stellar Testnet");
   const msg = (err instanceof Error ? err.message : String(err ?? "")).trim();
   const lower = msg.toLowerCase();
 
@@ -276,10 +313,10 @@ function friendlyError(err: unknown): string {
     return "This wallet has already claimed the CosmosX Achievement NFT.";
   }
   if (lower.includes("contract not initialized") || lower.includes("not found")) {
-    return `The achievement contract wasn't found on ${NETWORK_LABEL} — check VITE_ACHIEVEMENT_CONTRACT_ID in .env.local.`;
+    return `The achievement contract wasn't found on ${label} — check VITE_ACHIEVEMENT_CONTRACT_ID in .env.local.`;
   }
   if (lower.includes("simulation") || lower.includes("failed to simulate")) {
-    return `Transaction simulation failed on ${NETWORK_LABEL}. Your account may not have enough XLM for fees, or the contract may have changed. Check that your wallet is funded.`;
+    return `Transaction simulation failed on ${label}. Your account may not have enough XLM for fees, or the contract may have changed. Check that your wallet is funded.`;
   }
   if (
     lower.includes("timeout") ||
@@ -290,7 +327,7 @@ function friendlyError(err: unknown): string {
     lower.includes("fetch") ||
     lower.includes("socket")
   ) {
-    return `The ${NETWORK_LABEL} RPC is slow to respond. The transaction may have submitted anyway — check your wallet or Stellar Expert before retrying.`;
+    return `The ${label} RPC is slow to respond. The transaction may have submitted anyway — check your wallet or Stellar Expert before retrying.`;
   }
   return msg || `Mint failed. Open the browser console for details.`;
 }
