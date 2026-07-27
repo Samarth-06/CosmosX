@@ -10,6 +10,8 @@
 CosmosX turns abstract blockchain concepts into interactive, visual space missions. Explorers learn decentralization, digital ledgers, block header hashing, consensus mechanisms, smart contract execution, and NFT trading—all before submitting their first transaction on the Stellar Testnet.
 
 ---
+>**Contract Address:-**
+CBDLP5GWHU2OCN7LAEZAI7NBKRNLDXEXON4MIC4PYW5CG5WUBJXTMXWD
 
 ## 📌 Table of Contents
 
