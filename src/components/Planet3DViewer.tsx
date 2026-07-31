@@ -148,16 +148,16 @@ export default function Planet3DViewer({
               factor={4}
               saturation={0.5}
               fade
-              speed={1}
+              speed={0.005}
             />
           )}
           <RotatingPlanet textureName={textureName} color={color} isLarge={isLarge} />
           {interactive && (
             <OrbitControls
-              enableZoom={isLarge}
+              enableZoom={false}
               enablePan={false}
-              minDistance={3.5}
-              maxDistance={7.5}
+              enableDamping
+              dampingFactor={0.08}
               rotateSpeed={0.8}
             />
           )}

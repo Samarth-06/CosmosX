@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { FileText, Search, BookOpen, ChevronRight, Play, ArrowLeft, Cpu, Terminal } from "lucide-react";
+import { Search, BookOpen, ChevronRight, Cpu, Terminal } from "lucide-react";
+import Nav from "@/components/Nav";
 
 export const Route = createFileRoute("/docs")({
   component: DocsPage,
@@ -70,26 +71,11 @@ function DocsPage() {
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between">
       <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_center,white_0.7px,transparent_0.7px)] bg-[size:22px_22px] opacity-[0.07] z-0" />
 
-      {/* Header */}
-      <header className="sticky top-0 z-40 border-b border-white/8 bg-background/85 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <Link to="/" className="font-display text-base font-semibold">
-              Cosmos<span className="text-secondary">X</span>
-            </Link>
-            <span className="text-white/20">/</span>
-            <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <FileText className="h-3.5 w-3.5" /> Documentation
-            </span>
-          </div>
-          <Link to="/dashboard" className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition">
-            <ArrowLeft className="h-3.5 w-3.5" /> Dashboard
-          </Link>
-        </div>
-      </header>
+      {/* Shared site header */}
+      <Nav />
 
       {/* Main split view */}
-      <div className="flex-1 mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-6 z-10 min-h-0">
+      <div className="flex-1 mx-auto w-full max-w-7xl px-4 pt-24 pb-8 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-6 z-10 min-h-0">
         
         {/* Left Sidebar navigation (Col-span 3) */}
         <div className="lg:col-span-3 space-y-5 bg-slate-950/40 border border-white/10 rounded-2xl p-4 backdrop-blur-md h-fit max-h-[calc(100vh-140px)] overflow-y-auto">

@@ -250,23 +250,32 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
-  const [isLoading, setIsLoading] = useState(true);
+  // Show the loading screen only ONCE per browser session, not on every SPA
+  // navigation. We use sessionStorage so navigating between pages feels instant.
+  const [isLoading, setIsLoading] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return !window.sessionStorage.getItem("cosmosx-booted");
+  });
   const [loadingProgress, setLoadingProgress] = useState(0);
 
-  // Loading Progress logic
+  // Accelerated loading: 0 → 100 in ~800ms (step +5 every 40ms)
   useEffect(() => {
+    if (!isLoading) return;
     const interval = setInterval(() => {
       setLoadingProgress((prev) => {
         if (prev >= 100) {
           clearInterval(interval);
-          setTimeout(() => setIsLoading(false), 600);
+          setTimeout(() => {
+            window.sessionStorage.setItem("cosmosx-booted", "1");
+            setIsLoading(false);
+          }, 400);
           return 100;
         }
-        return prev + 2;
+        return prev + 5;
       });
-    }, 35);
+    }, 40);
     return () => clearInterval(interval);
-  }, []);
+  }, [isLoading]);
 
   // 1. Initial Space Loading Screen with 2D logo
   if (isLoading) {

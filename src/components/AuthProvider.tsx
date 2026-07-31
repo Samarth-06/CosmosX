@@ -74,9 +74,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signInGoogle = useCallback(async () => {
     try {
+      const redirectUrl =
+        import.meta.env.VITE_AUTH_REDIRECT_URL ||
+        (typeof window !== "undefined"
+          ? `${window.location.origin}${window.location.pathname}`
+          : undefined);
+
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
-        options: { redirectTo: `${window.location.origin}/` },
+        options: {
+          redirectTo: redirectUrl,
+        },
       });
       if (error) return { error: error.message };
       return { error: null };

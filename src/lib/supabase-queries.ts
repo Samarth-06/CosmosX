@@ -70,10 +70,17 @@ export async function signInWithEmail(email: string, password: string) {
 }
 
 /** Sign in with Google OAuth (redirects). */
-export async function signInWithGoogle() {
+export async function signInWithGoogle(customRedirectUrl?: string) {
+  const redirectUrl =
+    customRedirectUrl ||
+    import.meta.env.VITE_AUTH_REDIRECT_URL ||
+    (typeof window !== "undefined"
+      ? `${window.location.origin}${window.location.pathname}`
+      : undefined);
+
   return supabase.auth.signInWithOAuth({
     provider: "google",
-    options: { redirectTo: `${window.location.origin}/` },
+    options: { redirectTo: redirectUrl },
   });
 }
 

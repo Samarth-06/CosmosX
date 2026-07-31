@@ -50,6 +50,7 @@ import {
   type TxMeta,
 } from "@/lib/marketplace-store";
 import { getUserState, type UserState } from "@/lib/user-store";
+import Nav from "@/components/Nav";
 import Planet3DViewer from "@/components/Planet3DViewer";
 import FreighterSimulator from "@/components/FreighterSimulator";
 import NFTCard from "@/components/NFTCard";
@@ -706,17 +707,14 @@ function MarketplacePage() {
         walletAddress={state.walletAddress}
       />
 
-      {/* Primary Sticky Header */}
-      <header className="sticky top-0 z-40 border-b border-white/8 bg-background/80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6">
+      {/* Shared site header */}
+      <Nav />
+
+      {/* Marketplace toolbar — wallet, balance & views */}
+      <div className="pt-20 z-10">
+        <div className="border-b border-white/8 bg-background/80 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
-            <span
-              onClick={() => navigateToView("home")}
-              className="cursor-pointer font-display text-base font-extrabold tracking-tight text-white hover:opacity-80 transition"
-            >
-              Cosmos<span className="text-secondary">X</span>
-            </span>
-            <span className="text-white/20">/</span>
             <span
               onClick={() => navigateToView("home")}
               className="cursor-pointer flex items-center gap-1.5 text-xs text-muted-foreground hover:text-white transition"
@@ -724,6 +722,7 @@ function MarketplacePage() {
               <Globe className="h-3.5 w-3.5" /> Exoplanet Market
             </span>
           </div>
+
 
           <div className="flex items-center gap-3">
             {/* Learn button */}
@@ -801,7 +800,7 @@ function MarketplacePage() {
             </button>
           </div>
         </div>
-      </header>
+        </div>
 
       {/* Subnavigation Bar */}
       <div className="border-b border-white/5 bg-slate-950/30 py-2.5 z-10">
@@ -852,6 +851,7 @@ function MarketplacePage() {
             </Link>
           </div>
         </div>
+      </div>
       </div>
 
       {/* Main Container */}

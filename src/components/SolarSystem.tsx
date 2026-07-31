@@ -1,6 +1,6 @@
 import { useMemo, useRef } from "react";
 import { useFrame, useLoader } from "@react-three/fiber";
-import { TextureLoader, AdditiveBlending, BackSide, DoubleSide, Object3D, BufferGeometry, Material, Texture } from "three";
+import { TextureLoader, AdditiveBlending, DoubleSide, Object3D, BufferGeometry, Material, Texture } from "three";
 import * as THREE from "three";
 import { PLANETS, SUN, type Planet } from "@/lib/planets";
 
@@ -460,14 +460,14 @@ function StarburstStars() {
 
 // ─── Asteroid Belt ───────────────────────────────────────────────────────────
 
-function AsteroidMesh({ config, time }: { config: any; time: number }) {
+function AsteroidMesh({ config, timeRef }: { config: any; timeRef: React.MutableRefObject<number> }) {
   const ref = useRef<THREE.Mesh>(null);
   useFrame((_, dt) => {
     if (ref.current) {
       ref.current.rotation.x += dt * config.spinX;
       ref.current.rotation.y += dt * config.spinY;
       // Revolution around Sun (2.8x speed scale)
-      const angle = config.theta + time * config.speed * 2.8;
+      const angle = config.theta + timeRef.current * config.speed * 2.8;
       ref.current.position.set(Math.cos(angle) * config.r, config.y, Math.sin(angle) * config.r);
     }
   });
@@ -480,7 +480,7 @@ function AsteroidMesh({ config, time }: { config: any; time: number }) {
   );
 }
 
-function AsteroidBelt({ time }: { time: number }) {
+function AsteroidBelt({ timeRef }: { timeRef: React.MutableRefObject<number> }) {
   const geo = useMemo(() => {
     const g = new THREE.BufferGeometry();
     const N = 4000; // Increased density
@@ -547,7 +547,7 @@ function AsteroidBelt({ time }: { time: number }) {
 
       {/* 3D Asteroids */}
       {asteroids3D.map((ast, i) => (
-        <AsteroidMesh key={i} config={ast} time={time} />
+        <AsteroidMesh key={i} config={ast} timeRef={timeRef} />
       ))}
     </group>
   );
@@ -672,7 +672,7 @@ function ShootingStarSystem() {
 
 // ─── Orbit Ring ────────────────────────────────────────────────────────────────
 
-function OrbitRing({ radius, highlighted }: { radius: number; highlighted: boolean }) {
+function OrbitRing({ radius }: { radius: number }) {
   const geo = useMemo(() => {
     const pts: THREE.Vector3[] = [];
     for (let i = 0; i <= 200; i++) {
@@ -685,11 +685,7 @@ function OrbitRing({ radius, highlighted }: { radius: number; highlighted: boole
   return (
     <line>
       <primitive attach="geometry" object={geo} />
-      <lineBasicMaterial
-        color={highlighted ? "#5566ee" : "#222e60"}
-        transparent
-        opacity={highlighted ? 0.72 : 0.13}
-      />
+      <lineBasicMaterial color="#222e60" transparent opacity={0.13} />
     </line>
   );
 }
@@ -709,34 +705,31 @@ function EarthClouds({ radius }: { radius: number }) {
 
 // ─── Planet Body ───────────────────────────────────────────────────────────────
 
-const ATMOSPHERE_COLORS: Record<string, { color: string; base: number; hover: number }> = {
-  mercury: { color: "#8a9da8", base: 0.02, hover: 0.12 },
-  venus:   { color: "#f4e3b1", base: 0.08, hover: 0.26 },
-  earth:   { color: "#a2d2ff", base: 0.12, hover: 0.35 },
-  mars:    { color: "#f08080", base: 0.06, hover: 0.24 },
-  jupiter: { color: "#f2cc8f", base: 0.09, hover: 0.28 },
-  saturn:  { color: "#f4f1de", base: 0.09, hover: 0.28 },
-  uranus:  { color: "#ade8f4", base: 0.11, hover: 0.32 },
-  neptune: { color: "#48cae4", base: 0.11, hover: 0.35 },
-};
-
 function PlanetBody({
   planet, planetIdx, hovered, isActive,
-  onHover, onClick, time, frozenAngles,
+  onHover, onClick, timeRef, frozenAngles,
 }: {
   planet: Planet; planetIdx: number; hovered: boolean; isActive: boolean;
-  onHover: (h: boolean) => void; onClick: () => void; time: number;
+  onHover: (h: boolean) => void; onClick: () => void;
+  timeRef: React.MutableRefObject<number>;
   frozenAngles: React.MutableRefObject<(number | null)[]>;
 }) {
   const groupRef = useRef<THREE.Group>(null);
+  const scaleRef = useRef<THREE.Group>(null);
   const spinRef  = useRef<THREE.Mesh>(null);
-  const glowRef  = useRef<THREE.Mesh>(null);
   const tex = useLoader(TextureLoader, planet.texture);
 
+  // Crisper texture sampling at glancing angles
+  useMemo(() => {
+    tex.anisotropy = 8;
+    tex.needsUpdate = true;
+  }, [tex]);
+
   const saturnRingsTex = useMemo(() => makeSaturnRingsTex(), []);
-  const atmos = ATMOSPHERE_COLORS[planet.id] || { color: "#00ccff", base: 0.02, hover: 0.30 };
 
   useFrame((_, dt) => {
+    const time = timeRef.current;
+
     // Freeze/unfreeze orbital angle
     if (isActive) {
       if (frozenAngles.current[planetIdx] === null) {
@@ -755,41 +748,28 @@ function PlanetBody({
     // Axial spin always continues even when frozen in orbit
     if (spinRef.current) spinRef.current.rotation.y += dt * 0.11;
 
-    // Smooth atmospheric glow lerp — unhovered base level to intensified hover level
-    if (glowRef.current) {
-      const mat = glowRef.current.material as THREE.MeshBasicMaterial;
-      const targetOpacity = hovered ? atmos.hover : atmos.base;
-      mat.opacity += (targetOpacity - mat.opacity) * 0.09;
+    // Gentle, per-planet hover scale — lerped so it never pops
+    if (scaleRef.current) {
+      const target = hovered ? 1.09 : 1;
+      const s = scaleRef.current.scale.x + (target - scaleRef.current.scale.x) * Math.min(1, dt * 8);
+      scaleRef.current.scale.setScalar(s);
     }
   });
 
   return (
     <group ref={groupRef}>
-      <group rotation={[0, 0, planet.tilt]} scale={hovered ? 1.16 : 1}>
+      <group ref={scaleRef} rotation={[0, 0, planet.tilt]}>
         <mesh
           ref={spinRef}
           onPointerOver={(e) => { e.stopPropagation(); onHover(true); document.body.style.cursor = "pointer"; }}
           onPointerOut={() => { onHover(false); document.body.style.cursor = ""; }}
           onClick={(e) => { e.stopPropagation(); onClick(); }}
         >
-          <sphereGeometry args={[planet.radius, 64, 64]} />
-          <meshStandardMaterial
-            map={tex} roughness={0.82} metalness={0.04}
-            emissive={hovered ? "#334488" : "#000000"}
-            emissiveIntensity={hovered ? 0.20 : 0}
-          />
+          <sphereGeometry args={[planet.radius, 96, 96]} />
+          <meshStandardMaterial map={tex} roughness={0.92} metalness={0.02} />
         </mesh>
 
         {planet.id === "earth" && <EarthClouds radius={planet.radius} />}
-
-        {/* Custom atmospheric rim airglow */}
-        <mesh ref={glowRef}>
-          <sphereGeometry args={[planet.radius * 1.09, 24, 24]} />
-          <meshBasicMaterial
-            color={atmos.color} transparent opacity={atmos.base}
-            blending={AdditiveBlending} side={BackSide} depthWrite={false}
-          />
-        </mesh>
 
         {planet.rings && (
           <mesh rotation={[Math.PI / 2.15, 0, 0]}>
@@ -823,7 +803,7 @@ function CameraRig({
   const curFov    = useRef(45);
   const desFov    = useRef(45);
 
-  useFrame(({ camera, clock, pointer }) => {
+  useFrame(({ camera, clock }) => {
     const p = THREE.MathUtils.clamp(scrollProgress.current, 0, 1);
     const t = clock.getElapsedTime();
 
@@ -865,9 +845,6 @@ function CameraRig({
       targetFov = THREE.MathUtils.lerp(46, 32, ease);
     }
 
-    // Subtle mouse parallax
-    tx += pointer.x * 1.1;
-    ty += pointer.y * 0.55;
     // Scroll momentum — slight cz drift
     tz += vel * 0.05;
 
@@ -915,7 +892,6 @@ export default function SolarSystem({
 
   return (
     <>
-      <color attach="background" args={["#010309"]} />
       <fog attach="fog" args={["#010309", 105, 275]} />
       <ambientLight intensity={0.08} />
       <hemisphereLight intensity={0.32} color="#141b2d" groundColor="#05020a" />
@@ -928,19 +904,19 @@ export default function SolarSystem({
         <NebulaField />
         <ShootingStarSystem />
       </BackgroundGroup>
-      <AsteroidBelt time={clock.current} />
+      <AsteroidBelt timeRef={clock} />
       <Sun />
 
       {PLANETS.map((p, i) => (
         <group key={p.id}>
-          <OrbitRing radius={p.orbit} highlighted={hoveredPlanet === p.id} />
+          <OrbitRing radius={p.orbit} />
           <PlanetBody
             planet={p} planetIdx={i}
             hovered={hoveredPlanet === p.id}
             isActive={activePlanetIdx === i}
             onHover={(h) => setHoveredPlanet(h ? p.id : null)}
             onClick={() => onPlanetClick(p.id)}
-            time={clock.current}
+            timeRef={clock}
             frozenAngles={frozenAngles}
           />
         </group>

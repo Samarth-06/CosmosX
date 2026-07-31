@@ -10,6 +10,7 @@ import { PLANETS } from "@/lib/planets";
 import { getMercuryCompletion } from "@/lib/module1-store";
 import { AcademyPlanetId, getPlanetAcademyCompletion } from "@/lib/planet-academies";
 import { getUserState } from "@/lib/user-store";
+import spaceBackground from "@/assets/planets/space_background.jpg";
 
 export const Route = createFileRoute("/")({
   component: Index,
@@ -62,11 +63,25 @@ function Index() {
   return (
     <main className="relative">
       {/* Fixed 3D canvas */}
-      <div className="fixed inset-0 z-0">
+      <div className="fixed inset-0 z-0 bg-[#010309]">
+        {/* Deep-space photographic backdrop — kept faint so it reads as
+            atmosphere behind the 3D starfield rather than competing with it */}
+        <div
+          className="absolute inset-0 bg-cover bg-center opacity-[0.32]"
+          style={{
+            backgroundImage: `url(${spaceBackground})`,
+            maskImage: "radial-gradient(ellipse 90% 80% at 50% 45%, black 30%, transparent 100%)",
+            WebkitMaskImage: "radial-gradient(ellipse 90% 80% at 50% 45%, black 30%, transparent 100%)",
+          }}
+        />
+        {/* Tint wash to blend the photo into the site's deep-space palette */}
+        <div className="absolute inset-0 bg-[#010309]/45 mix-blend-multiply" />
+
         <Canvas
           camera={{ position: [0, 30, 65], fov: 45, near: 0.1, far: 1000 }}
           dpr={[1, 2]}
-          gl={{ antialias: true, alpha: false, powerPreference: "high-performance" }}
+          gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
+          className="relative"
         >
           <Suspense fallback={null}>
             <SolarSystem

@@ -13,6 +13,9 @@ export default defineConfig({
     server: { entry: "server" },
   },
   vite: {
+    ssr: {
+      noExternal: ["lucide-react"],
+    },
     build: {
       rolldownOptions: {
         // style-vendorizer is a missing peer dep inside @creit.tech/stellar-wallets-kit →
@@ -23,7 +26,7 @@ export default defineConfig({
       },
     },
     optimizeDeps: {
-      include: ["@stellar/freighter-api", "@creit.tech/stellar-wallets-kit"],
+      include: ["@stellar/freighter-api", "@creit.tech/stellar-wallets-kit", "lucide-react"],
     },
   },
 });

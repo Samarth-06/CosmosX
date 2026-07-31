@@ -20,23 +20,17 @@ interface AuthGateProps {
   children: ReactNode;
 }
 
+/**
+ * Set to true to bypass authentication check for demo/dev/production purposes.
+ * Toggle to false when strict Google authentication gating is required.
+ */
+const BYPASS_AUTH_GATE = true;
+
 export default function AuthGate({ children }: AuthGateProps) {
   const { user, loading, signInGoogle } = useAuthContext();
 
-  // While checking auth state, show a minimal loading state
-  if (loading) {
-    return (
-      <div className="fixed inset-0 z-50 bg-[#02040a] flex flex-col items-center justify-center">
-        <div className="w-10 h-10 border-2 border-cyan-500/30 border-t-cyan-500 rounded-full animate-spin" />
-        <p className="mt-4 font-mono text-[10px] text-cyan-400/60 uppercase tracking-widest">
-          Verifying credentials...
-        </p>
-      </div>
-    );
-  }
-
-  // Authenticated — render content
-  if (user) {
+  // If auth gate is bypassed or user is logged in, render children
+  if (BYPASS_AUTH_GATE || user) {
     return <>{children}</>;
   }
 
