@@ -69,9 +69,35 @@ async function connect(): Promise<void> {
   setState({ error: null, connecting: true });
   try {
     const kit = await getWalletKit();
+
     // authModal opens the SWK Preact modal, lets the user pick a wallet,
     // sets it as the active module, and returns { address }.
-    const { address } = await kit.authModal();
+    const authResult = await kit.authModal();
+    let address = authResult?.address;
+
+    if (!address) {
+      // Some wallet modules may not return an address directly from authModal.
+      // Attempt the kit APIs that are supposed to fetch the active address.
+      try {
+        address = (await kit.getAddress())?.address;
+      } catch {
+        // ignore and fall back further
+      }
+      if (!address) {
+        try {
+          address = (await kit.fetchAddress())?.address;
+        } catch {
+          // ignore and fail below if still missing
+        }
+      }
+    }
+
+    if (!address) {
+      throw new Error(
+        "Could not connect wallet. No address was returned from the wallet provider.",
+      );
+    }
+
     if (typeof window !== "undefined") {
       window.localStorage.setItem(STORAGE_KEY, address);
     }

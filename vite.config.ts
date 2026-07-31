@@ -24,20 +24,27 @@ export default defineConfig({
     build: {
       rolldownOptions: {
         // style-vendorizer is a missing peer dep inside @creit.tech/stellar-wallets-kit →
-        // @twind/preset-autoprefix. Externalizing it prevents Rolldown from failing the build,
-        // but we also provide a concrete browser-safe entry so the import resolves at runtime.
-        // node:buffer / node:crypto are Node built-ins used by @stellar/stellar-sdk;
-        // the browser runtime stubs them via the existing polyfill layer.
-        external: ["style-vendorizer", "node:buffer", "node:crypto", "node:stream", "node:util"],
+        // @twind/preset-autoprefix. Do not externalize it, or Vite will leave a bare
+        // browser import that fails at runtime. Instead, resolve it explicitly.
+        external: ["node:buffer", "node:crypto", "node:stream", "node:util"],
       },
     },
     resolve: {
       alias: {
         "style-vendorizer": styleVendorizerEntry,
       },
+      tsconfigPaths: true,
+    },
+    ssr: {
+      noExternal: ["lucide-react", "@creit.tech/stellar-wallets-kit", "style-vendorizer"],
     },
     optimizeDeps: {
-      include: ["@stellar/freighter-api", "@creit.tech/stellar-wallets-kit", "lucide-react"],
+      include: [
+        "@stellar/freighter-api",
+        "@creit.tech/stellar-wallets-kit",
+        "lucide-react",
+        "style-vendorizer",
+      ],
     },
   },
 });

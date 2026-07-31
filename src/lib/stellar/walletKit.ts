@@ -93,7 +93,11 @@ export function getWalletKit(
     );
   }
   if (!kitPromise || currentNetworkMode !== networkMode) {
-    kitPromise = initKit(networkMode);
+    kitPromise = initKit(networkMode).catch((err) => {
+      kitPromise = null;
+      currentNetworkMode = null;
+      throw err;
+    });
   }
   return kitPromise;
 }

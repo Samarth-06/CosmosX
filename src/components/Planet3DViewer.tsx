@@ -4,25 +4,15 @@ import { OrbitControls, Stars } from "@react-three/drei";
 import { TextureLoader } from "three";
 import * as THREE from "three";
 
-// Import local textures
-import earthTex from "../assets/planets/earth.jpg";
-import venusTex from "../assets/planets/venus.jpg";
-import marsTex from "../assets/planets/mars.jpg";
-import jupiterTex from "../assets/planets/jupiter.jpg";
-import saturnTex from "../assets/planets/saturn.jpg";
-import neptuneTex from "../assets/planets/neptune.jpg";
-import uranusTex from "../assets/planets/uranus.jpg";
-import mercuryTex from "../assets/planets/mercury.jpg";
-
 const TEXTURE_MAP = {
-  earth: earthTex,
-  venus: venusTex,
-  mars: marsTex,
-  jupiter: jupiterTex,
-  saturn: saturnTex,
-  neptune: neptuneTex,
-  uranus: uranusTex,
-  mercury: mercuryTex,
+  earth: new URL("../assets/planets/earth.jpg", import.meta.url).href,
+  venus: new URL("../assets/planets/venus.jpg", import.meta.url).href,
+  mars: new URL("../assets/planets/mars.jpg", import.meta.url).href,
+  jupiter: new URL("../assets/planets/jupiter.jpg", import.meta.url).href,
+  saturn: new URL("../assets/planets/saturn.jpg", import.meta.url).href,
+  neptune: new URL("../assets/planets/neptune.jpg", import.meta.url).href,
+  uranus: new URL("../assets/planets/uranus.jpg", import.meta.url).href,
+  mercury: new URL("../assets/planets/mercury.jpg", import.meta.url).href,
 };
 
 interface RotatingPlanetProps {
@@ -54,7 +44,7 @@ function RotatingPlanet({ textureName, color, isLarge = false }: RotatingPlanetP
 
       {/* Main Planet Sphere */}
       <mesh ref={planetRef} castShadow receiveShadow>
-        <sphereGeometry args={[isLarge ? 2.5 : 2.0, 64, 64]} />
+        <sphereGeometry args={[isLarge ? 2.5 : 2.0, isLarge ? 32 : 24, isLarge ? 32 : 24]} />
         <meshStandardMaterial
           map={tex}
           roughness={0.7}
@@ -138,7 +128,8 @@ export default function Planet3DViewer({
         <Canvas
           camera={{ position: [0, 0, isLarge ? 5.5 : 4.5], fov: 60 }}
           style={{ background: "transparent", width: "100%", height: "100%" }}
-          gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
+          gl={{ antialias: false, alpha: true, powerPreference: "high-performance" }}
+          dpr={[1, 1.5]}
         >
           {isLarge && (
             <Stars
@@ -148,7 +139,7 @@ export default function Planet3DViewer({
               factor={4}
               saturation={0.5}
               fade
-              speed={0.005}
+              speed={1}
             />
           )}
           <RotatingPlanet textureName={textureName} color={color} isLarge={isLarge} />
